@@ -1,0 +1,36 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+
+# Secrets & local ops (NEVER commit)
+.env
+.env.*
+*.pem
+*.key
+**/env
+**/env.ps1
+deploy/fleet-deploy.local.sh
+deploy/fleet-deploy.sh
+**/secrets/
+**/*SERVERS_INVENTORY*
+**/MEMORY.md
+**/OPERATIONS_RUNBOOK.md
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+yarn-error.log*
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Python venv
+.venv/
+venv/

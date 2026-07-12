@@ -1,0 +1,8 @@
+[Unit]
+Description=Monitor Dashboard node collector (one-shot push)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/monitor-collect/env
+ExecStart=/usr/bin/python3 /opt/monitor-collect/collect-linux.py
