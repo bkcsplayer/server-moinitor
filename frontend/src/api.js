@@ -100,3 +100,22 @@ export async function fetchHistory(id, hours) {
   if (!res.ok) throw new Error(`history ${res.status}`);
   return res.json();
 }
+
+export async function enqueueAction(serverId, action, target = null) {
+  const res = await fetch(`/api/servers/${serverId}/actions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, target, confirm: true }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.detail || `action ${res.status}`);
+  }
+  return body;
+}
+
+export async function fetchActions(serverId) {
+  const res = await fetch(`/api/servers/${serverId}/actions`);
+  if (!res.ok) throw new Error(`actions ${res.status}`);
+  return res.json();
+}

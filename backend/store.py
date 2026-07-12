@@ -22,6 +22,19 @@ CREATE TABLE IF NOT EXISTS ingest (
     ts         INTEGER NOT NULL,
     payload    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS actions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_key  TEXT NOT NULL,
+    action      TEXT NOT NULL,
+    target      TEXT,
+    status      TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    claimed_at  INTEGER,
+    finished_at INTEGER,
+    result      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_actions_pending
+  ON actions(server_key, status, created_at);
 """
 
 
@@ -89,3 +102,84 @@ class Store:
             data["_received_at"] = ts
             result[key] = data
         return result
+
+    def enqueue_action(
+        self, server_key: str, action: str, target: str | None = None
+    ) -> int:
+        now = int(time.time())
+        with self._lock:
+            cursor = self._conn.execute(
+                "INSERT INTO actions(server_key, action, target, status, created_at)"
+                " VALUES (?,?,?,?,?)",
+                (server_key, action, target, "pending", now),
+            )
+            self._conn.commit()
+            return int(cursor.lastrowid)
+
+    def claim_actions(self, server_key: str, limit: int = 5) -> list[dict[str, Any]]:
+        now = int(time.time())
+        with self._lock:
+            cursor = self._conn.execute(
+                "SELECT id, action, target, created_at FROM actions"
+                " WHERE server_key=? AND status='pending'"
+                " ORDER BY created_at ASC LIMIT ?",
+                (server_key, limit),
+            )
+            rows = cursor.fetchall()
+            claimed: list[dict[str, Any]] = []
+            for row in rows:
+                self._conn.execute(
+                    "UPDATE actions SET status='claimed', claimed_at=? WHERE id=? AND status='pending'",
+                    (now, row[0]),
+                )
+                claimed.append(
+                    {
+                        "id": row[0],
+                        "action": row[1],
+                        "target": row[2],
+                        "created_at": row[3],
+                    }
+                )
+            self._conn.commit()
+        return claimed
+
+    def finish_action(self, action_id: int, status: str, result: str) -> bool:
+        now = int(time.time())
+        with self._lock:
+            cursor = self._conn.execute(
+                "UPDATE actions SET status=?, finished_at=?, result=?"
+                " WHERE id=? AND status IN ('pending','claimed')",
+                (status, now, result[:4000], action_id),
+            )
+            self._conn.commit()
+            return cursor.rowcount > 0
+
+    def recent_actions(self, server_key: str, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            cursor = self._conn.execute(
+                "SELECT id, action, target, status, created_at, claimed_at,"
+                " finished_at, result FROM actions"
+                " WHERE server_key=? ORDER BY id DESC LIMIT ?",
+                (server_key, limit),
+            )
+            rows = cursor.fetchall()
+        keys = (
+            "id",
+            "action",
+            "target",
+            "status",
+            "created_at",
+            "claimed_at",
+            "finished_at",
+            "result",
+        )
+        return [dict(zip(keys, row)) for row in rows]
+
+    def pending_count(self, server_key: str) -> int:
+        with self._lock:
+            cursor = self._conn.execute(
+                "SELECT COUNT(*) FROM actions"
+                " WHERE server_key=? AND status IN ('pending','claimed')",
+                (server_key,),
+            )
+            return int(cursor.fetchone()[0])

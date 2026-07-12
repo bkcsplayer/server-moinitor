@@ -6,6 +6,7 @@ import {
   formatBytes,
   healthText,
   useLiveServers,
+  enqueueAction,
 } from "./api";
 import {
   Chart,
@@ -271,6 +272,7 @@ export default function Detail() {
             {tab === "storage" && (
               <CockpitBody
                 server={server}
+                serverId={serverId}
                 score={score}
                 scoreColor={scoreColor}
                 storage={storage}
@@ -279,6 +281,13 @@ export default function Detail() {
                 containers={containers}
                 runningContainers={runningContainers}
                 services={services}
+                runtimes={ingest?.runtimes || []}
+                capabilities={ingest?.capabilities || {}}
+                recentActions={detail?.actions || []}
+                pendingActions={detail?.pending_actions || 0}
+                onActionQueued={() =>
+                  fetchDetail(serverId).then(setDetail).catch(() => {})
+                }
                 cpuSpark={cpuSpark}
                 memSpark={memSpark}
                 netSpark={netSpark}
@@ -297,11 +306,16 @@ export default function Detail() {
             {tab === "compute" && (
               <ComputeTab
                 server={server}
+                serverId={serverId}
                 sys={sys}
                 gpu={ingest?.gpu}
                 containers={containers}
                 services={services}
+                runtimes={ingest?.runtimes || []}
                 cpuHistory={cpuHistory}
+                onActionQueued={() =>
+                  fetchDetail(serverId).then(setDetail).catch(() => {})
+                }
               />
             )}
             {tab === "logs" && <LogsTab logs={logs} ingest={ingest} />}
@@ -335,6 +349,7 @@ export default function Detail() {
 
 function CockpitBody({
   server,
+  serverId,
   score,
   scoreColor,
   storage,
@@ -343,6 +358,11 @@ function CockpitBody({
   containers,
   runningContainers,
   services,
+  runtimes,
+  capabilities,
+  recentActions,
+  pendingActions,
+  onActionQueued,
   cpuSpark,
   memSpark,
   netSpark,
@@ -370,6 +390,14 @@ function CockpitBody({
           <CheckRow label="网络" ok={server.online} />
           <CheckRow label="安全" ok={server.online} />
         </div>
+        <ActionPanel
+          server={server}
+          serverId={serverId}
+          capabilities={capabilities}
+          pendingActions={pendingActions}
+          recentActions={recentActions}
+          onQueued={onActionQueued}
+        />
       </aside>
 
       <section className="pad-mid">
@@ -412,6 +440,13 @@ function CockpitBody({
           }
           sub={`负载 ${server.load1?.toFixed(2)} / ${server.load5?.toFixed(2)} / ${server.load15?.toFixed(2)}`}
           spark={hasTemp ? tempSpark : sparkOption([], "temp", "#f5b83d")}
+        />
+        <RuntimePanel
+          serverId={serverId}
+          runtimes={runtimes}
+          online={server.online}
+          onQueued={onActionQueued}
+          compact
         />
       </section>
 
@@ -621,7 +656,17 @@ function NetworkTab({ server, ifaces, netHistory }) {
   );
 }
 
-function ComputeTab({ server, sys, gpu, containers, services, cpuHistory }) {
+function ComputeTab({
+  server,
+  serverId,
+  sys,
+  gpu,
+  containers,
+  services,
+  runtimes,
+  cpuHistory,
+  onActionQueued,
+}) {
   return (
     <div className="pad-tab-page">
       <div className="pad-card">
@@ -657,6 +702,12 @@ function ComputeTab({ server, sys, gpu, containers, services, cpuHistory }) {
           </div>
         </div>
       </div>
+      <RuntimePanel
+        serverId={serverId}
+        runtimes={runtimes || []}
+        online={server.online}
+        onQueued={onActionQueued}
+      />
       {gpu && (
         <div className="pad-card">
           <h3>GPU</h3>
@@ -781,6 +832,136 @@ function SettingsTab({ server, sys, ingest, storage }) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function ActionPanel({
+  server,
+  serverId,
+  capabilities,
+  pendingActions,
+  recentActions,
+  onQueued,
+}) {
+  const [busy, setBusy] = useState(null);
+  const [msg, setMsg] = useState("");
+
+  const run = async (action, label) => {
+    if (!server.online) {
+      setMsg("节点离线，无法下发");
+      return;
+    }
+    const ok = window.confirm(
+      `确认对「${server.name}」执行：${label}？\n\n动作将在下一次采集（约 1 分钟内）由节点执行。`,
+    );
+    if (!ok) return;
+    setBusy(action);
+    setMsg("");
+    try {
+      await enqueueAction(serverId, action);
+      setMsg(`${label} 已排队`);
+      onQueued?.();
+    } catch (err) {
+      setMsg(String(err.message || err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const last = recentActions?.[0];
+  const canUpdate = capabilities.system_update !== false;
+
+  return (
+    <div className="action-panel">
+      <div className="action-title">运维操作</div>
+      <div className="action-btns">
+        <button
+          type="button"
+          className="action-btn reboot"
+          disabled={!!busy || !server.online}
+          onClick={() => run("reboot", "重启")}
+        >
+          {busy === "reboot" ? "排队中…" : "Reboot"}
+        </button>
+        <button
+          type="button"
+          className="action-btn update"
+          disabled={!!busy || !server.online || !canUpdate}
+          onClick={() => run("system_update", "一键更新系统")}
+          title={canUpdate ? "apt/winget 系统更新" : "此节点不支持系统更新"}
+        >
+          {busy === "system_update" ? "排队中…" : "一键更新系统"}
+        </button>
+      </div>
+      {pendingActions > 0 && (
+        <div className="action-hint warn">待执行 {pendingActions} 个动作</div>
+      )}
+      {msg && <div className="action-hint">{msg}</div>}
+      {last && (
+        <div className="action-hint muted">
+          最近：{last.action}
+          {last.target ? `/${last.target}` : ""} · {last.status}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RuntimePanel({ serverId, runtimes, online, onQueued, compact }) {
+  const [busy, setBusy] = useState(null);
+  const [msg, setMsg] = useState("");
+
+  const updateOne = async (runtime) => {
+    if (!online) return;
+    const ok = window.confirm(
+      `确认更新开发环境「${runtime.name}」？（当前 ${runtime.version}）\n将在约 1 分钟内由节点执行。`,
+    );
+    if (!ok) return;
+    setBusy(runtime.id);
+    setMsg("");
+    try {
+      await enqueueAction(serverId, "runtime_update", runtime.id);
+      setMsg(`${runtime.name} 更新已排队`);
+      onQueued?.();
+    } catch (err) {
+      setMsg(String(err.message || err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className={`pad-card runtime-panel ${compact ? "compact" : ""}`}>
+      <h3>
+        {metricIcon("cpu")}
+        <span>开发环境 · {runtimes.length}</span>
+      </h3>
+      {runtimes.length ? (
+        <div className="runtime-list">
+          {runtimes.map((rt) => (
+            <div className="runtime-row" key={rt.id}>
+              <div className="runtime-meta">
+                <strong>{rt.name}</strong>
+                <span>v{rt.version}</span>
+              </div>
+              <button
+                type="button"
+                className="runtime-update"
+                disabled={!!busy || !online}
+                onClick={() => updateOne(rt)}
+              >
+                {busy === rt.id ? "…" : "更新"}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="empty-hint">
+          等待采集器上报（安装新工具后约 1 分钟自动出现）
+        </div>
+      )}
+      {msg && <div className="action-hint">{msg}</div>}
     </div>
   );
 }

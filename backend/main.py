@@ -1,4 +1,4 @@
-﻿"""Monitor dashboard backend: Nezha aggregation + node ingest + frontend API."""
+"""Monitor dashboard backend: Nezha aggregation + node ingest + frontend API."""
 
 from __future__ import annotations
 
@@ -32,6 +32,41 @@ NEZHA_WS_URL = os.environ.get(
 )
 NEZHA_ORIGIN = os.environ.get("NEZHA_ORIGIN", "http://127.0.0.1:8008")
 NEZHA_TOKEN = os.environ.get("NEZHA_API_TOKEN", "")
+
+ALLOWED_ACTIONS = {
+    "reboot",
+    "shutdown",
+    "system_update",
+    "runtime_update",
+}
+ALLOWED_RUNTIME_TARGETS = {
+    "python",
+    "node",
+    "npm",
+    "docker",
+    "go",
+    "rust",
+    "java",
+    "php",
+    "ruby",
+    "dotnet",
+    "cuda",
+    "pip",
+    "pnpm",
+    "yarn",
+    "bun",
+    "poetry",
+    "uv",
+    "conda",
+    "gcc",
+    "clang",
+    "cmake",
+    "git",
+    "kubectl",
+    "helm",
+    "terraform",
+    "ansible",
+}
 
 store = Store(DB_PATH)
 feed = NezhaFeed(NEZHA_WS_URL, NEZHA_TOKEN, NEZHA_ORIGIN, store)
@@ -99,6 +134,8 @@ def api_server_detail(server_id: int) -> dict[str, Any]:
             detail = dict(server)
             ingest = store.load_ingest(server["key"])
             detail["ingest"] = ingest
+            detail["actions"] = store.recent_actions(server["key"], 15)
+            detail["pending_actions"] = store.pending_count(server["key"])
             _overlay_storage(detail, ingest)
             return detail
     raise HTTPException(404, "unknown server")
@@ -108,6 +145,89 @@ def api_server_detail(server_id: int) -> dict[str, Any]:
 def api_server_history(server_id: int, hours: float = 1.0) -> dict[str, Any]:
     hours = max(0.1, min(hours, 48.0))
     return {"points": store.history(server_id, hours)}
+
+
+def _server_by_id(server_id: int) -> dict[str, Any]:
+    for server in feed.servers:
+        if server["id"] == server_id:
+            return server
+    raise HTTPException(404, "unknown server")
+
+
+@app.post("/api/servers/{server_id}/actions")
+async def api_enqueue_action(server_id: int, request: Request) -> dict[str, Any]:
+    """UI enqueues a whitelisted remote action for the agent to claim."""
+    try:
+        payload = json.loads(await request.body())
+    except json.JSONDecodeError as exc:
+        raise HTTPException(400, "invalid json") from exc
+    if not payload.get("confirm"):
+        raise HTTPException(400, "confirm required")
+    action = str(payload.get("action", "")).strip()
+    target = str(payload.get("target") or "").strip() or None
+    if action not in ALLOWED_ACTIONS:
+        raise HTTPException(400, f"action not allowed: {action}")
+    if action == "runtime_update":
+        if not target or target not in ALLOWED_RUNTIME_TARGETS:
+            raise HTTPException(400, "runtime target required / invalid")
+    server = _server_by_id(server_id)
+    if store.pending_count(server["key"]) >= 8:
+        raise HTTPException(429, "too many pending actions")
+    action_id = store.enqueue_action(server["key"], action, target)
+    log.info(
+        "action queued id=%s key=%s action=%s target=%s",
+        action_id,
+        server["key"],
+        action,
+        target,
+    )
+    return {
+        "status": "queued",
+        "id": action_id,
+        "action": action,
+        "target": target,
+        "server_key": server["key"],
+    }
+
+
+@app.get("/api/servers/{server_id}/actions")
+def api_list_actions(server_id: int) -> dict[str, Any]:
+    server = _server_by_id(server_id)
+    return {
+        "actions": store.recent_actions(server["key"], 30),
+        "pending": store.pending_count(server["key"]),
+    }
+
+
+@app.post("/api/actions/claim")
+async def api_claim_actions(request: Request) -> dict[str, Any]:
+    """Agents claim pending actions for their server_key."""
+    check_ingest_auth(request)
+    try:
+        payload = json.loads(await request.body())
+    except json.JSONDecodeError as exc:
+        raise HTTPException(400, "invalid json") from exc
+    server_key = str(payload.get("server_key", "")).strip()
+    if not server_key:
+        raise HTTPException(400, "server_key required")
+    claimed = store.claim_actions(server_key, limit=5)
+    return {"actions": claimed}
+
+
+@app.post("/api/actions/{action_id}/result")
+async def api_action_result(action_id: int, request: Request) -> dict[str, str]:
+    check_ingest_auth(request)
+    try:
+        payload = json.loads(await request.body())
+    except json.JSONDecodeError as exc:
+        raise HTTPException(400, "invalid json") from exc
+    status = str(payload.get("status", "")).strip()
+    if status not in {"done", "failed"}:
+        raise HTTPException(400, "status must be done|failed")
+    result = str(payload.get("result") or "")
+    if not store.finish_action(action_id, status, result):
+        raise HTTPException(404, "action not found or already finished")
+    return {"status": "ok"}
 
 
 @app.post("/api/ingest")

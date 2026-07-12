@@ -10,6 +10,7 @@
 <p align="center">
   <a href="#why"><img src="https://img.shields.io/badge/focus-private%20ops-0B1220?style=flat-square" alt="private ops" /></a>
   <a href="#architecture"><img src="https://img.shields.io/badge/stack-FastAPI%20%2B%20React%20%2B%20ECharts-1F6FEB?style=flat-square" alt="stack" /></a>
+  <a href="#remote-actions"><img src="https://img.shields.io/badge/ops-reboot%20%2B%20update-C4473A?style=flat-square" alt="remote actions" /></a>
   <a href="#security-model"><img src="https://img.shields.io/badge/exposure-Tailscale%20only-148F5B?style=flat-square" alt="tailscale" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-5B6B85?style=flat-square" alt="license" /></a>
 </p>
@@ -23,13 +24,26 @@ Homelabs and multi-cloud fleets outgrow a single probe UI. You need:
 - one glance across **every** node
 - a detail cockpit that feels like a product, not a spreadsheet
 - storage that understands **NAS pools** and **Windows volumes**
+- **remote reboot / system update / toolchain upgrades** without SSH hopping
 - zero public surface area
 
-**server-moinitor** is a thin, beautiful control plane that sits beside [Nezha](https://github.com/naiba/nezha): live metrics from Nezha, deep storage / services / logs from lightweight agents you own.
+**server-moinitor** is a thin, beautiful control plane that sits beside [Nezha](https://github.com/naiba/nezha): live metrics from Nezha, deep storage / services / logs / runtimes from lightweight agents you own.
 
 <p align="center">
   <img src="docs/images/cockpit-preview.png" alt="Cockpit preview" width="92%" />
 </p>
+
+---
+
+## What's new
+
+| Capability | Detail |
+| --- | --- |
+| **Reboot** | One-click from the detail left rail — queued and executed by the node agent (~1 min). |
+| **One-click system update** | Linux `apt-get upgrade` / Windows `winget upgrade --all` via whitelist. |
+| **Dev environment inventory** | Auto-detects Python, Node, Docker, Go, CUDA, Git, and more — with versions. |
+| **Per-runtime update** | Each toolchain row has an **Update** button. |
+| **Auto discovery** | Newly installed tools appear on the next collect cycle — no dashboard redeploy. |
 
 ---
 
@@ -38,9 +52,10 @@ Homelabs and multi-cloud fleets outgrow a single probe UI. You need:
 | Principle | What it means |
 | --- | --- |
 | **Private by default** | Bind to your overlay network. No public marketing URL required. |
-| **Dual-source truth** | Nezha for realtime CPU/mem/net; agents for pools, disks, containers, logs. |
+| **Dual-source truth** | Nezha for realtime CPU/mem/net; agents for pools, disks, containers, logs, runtimes. |
 | **Tablet cockpit** | Detail view is framed like a large landscape tablet — readable on Windows desktops. |
 | **Ops-grade icons** | SVG iconography for metrics, services, and navigation — not emoji chrome. |
+| **Whitelisted actions** | Remote ops are enqueue → claim → execute. No arbitrary remote shell. |
 | **Secrets stay home** | Tokens and inventory never ship in this repository. |
 
 ---
@@ -62,14 +77,15 @@ flowchart LR
   subgraph Control["Dashboard host"]
     API[FastAPI · :5850]
     WS[Nezha WS bridge]
-    DB[(SQLite history)]
+    DB[(SQLite history + action queue)]
     UI[React cockpit]
   end
 
   NZ -->|WS inventory + live metrics| WS
   WS --> API
-  A1 -->|HTTPS ingest + Bearer| API
-  A2 -->|HTTPS ingest + Bearer| API
+  A1 -->|ingest + claim actions| API
+  A2 -->|ingest + claim actions| API
+  UI -->|enqueue reboot / update| API
   API --> DB
   API --> UI
   UI -->|Tailscale only| You[Operator browser]
@@ -78,8 +94,47 @@ flowchart LR
 ### Data model (simple on purpose)
 
 1. **Live layer** — Nezha v2 WebSocket → normalized server cards  
-2. **Depth layer** — `/api/ingest` payloads: `pools`, `disks`, `network`, `logs`, `system`, `services`, `containers`, optional `gpu`  
+2. **Depth layer** — `/api/ingest` payloads: `pools`, `disks`, `network`, `logs`, `system`, `services`, `containers`, `runtimes`, `capabilities`, optional `gpu`  
 3. **UI merge** — when pools exist, card disk % uses agent totals instead of incomplete probe disk stats  
+4. **Action queue** — UI enqueues → agent claims → agent reports `done` / `failed`
+
+---
+
+## Remote actions
+
+```mermaid
+sequenceDiagram
+  participant Op as Operator UI
+  participant API as FastAPI
+  participant Q as SQLite queue
+  participant Ag as Node agent
+
+  Op->>API: POST /api/servers/{id}/actions<br/>(confirm + whitelist)
+  API->>Q: status=pending
+  Note over Ag: next collect (~60s)
+  Ag->>API: POST /api/actions/claim
+  API->>Q: status=claimed
+  Ag->>Ag: execute reboot / apt / winget / runtime
+  Ag->>API: POST /api/actions/{id}/result
+  API->>Q: status=done|failed
+```
+
+### Allowed actions
+
+| Action | Target | Behavior |
+| --- | --- | --- |
+| `reboot` | — | Schedule reboot in ~1 minute |
+| `shutdown` | — | Schedule halt in ~1 minute |
+| `system_update` | — | Linux apt / Windows winget |
+| `runtime_update` | e.g. `python`, `node`, `docker` | Whitelisted package recipe |
+
+### Detected runtimes (examples)
+
+`python` · `pip` · `node` · `npm` · `pnpm` · `yarn` · `bun` · `docker` · `go` · `rust` · `java` · `php` · `ruby` · `dotnet` · `cuda` · `git` · `cmake` · `uv` · `poetry` · `gcc` · `kubectl` · …
+
+Install something new on a node → it shows up automatically after the next agent push.
+
+> **Safety:** confirm dialogs in UI · action whitelist on server **and** agent · Tailscale-only exposure recommended · see [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -91,18 +146,20 @@ We designed the cockpit the way a seed-stage product team would:
 2. **Constraint** — Windows browsers on large monitors → virtual iPad stage (centered bezel, Esc / outside click to dismiss).  
 3. **Icon system** — custom SVG set for CPU / memory / network / temperature / Docker / storage / tabs.  
 4. **Storage honesty** — Synology volumes via `df` + sysfs disks; Windows via `Get-Volume` + `Get-PhysicalDisk`.  
-5. **Hardening** — UFW / firewall allowlist for Tailscale CGNAT (`100.64.0.0/10`), tokens in `0600` env files.
+5. **Ops rail** — left column actions (Reboot / System update) + mid-column runtime list with per-tool Update.  
+6. **Hardening** — UFW allowlist for Tailscale CGNAT (`100.64.0.0/10`), tokens in `0600` env files, no arbitrary shell.
 
 ```mermaid
 journey
   title Operator journey
   section Overview
     Open Tailscale URL: 5: Operator
-    Scan 15 cards: 5: Operator
+    Scan fleet cards: 5: Operator
   section Detail
     Tap a node: 5: Operator
     Inspect pools & disks: 5: Operator
-    Check network / logs: 4: Operator
+    Check runtimes / queue update: 5: Operator
+    Reboot if needed: 4: Operator
   section Leave
     Esc or click outside: 5: Operator
 ```
@@ -113,11 +170,12 @@ journey
 
 ```text
 server-moinitor/
-├── backend/                 # FastAPI + Nezha bridge + SQLite
+├── backend/                 # FastAPI + Nezha bridge + SQLite + action queue
 ├── frontend/                # React + Vite + ECharts cockpit
-├── agent/                   # Linux/NAS + Windows collectors
+├── agent/                   # Linux/NAS + Windows collectors (+ action runners)
 ├── deploy/                  # systemd units + install helpers
-└── docs/images/             # Banner, architecture, UI preview
+├── docs/images/             # Banner, architecture, UI preview
+└── SECURITY.md              # Network + remote-action guidance
 ```
 
 ---
@@ -164,6 +222,8 @@ sudo MONITOR_TOKEN=... SERVER_KEY=edge-nas-01 \
 
 Windows: schedule `agent/collect-windows.ps1` every minute with the same three env vars.
 
+Agents both **push ingest** and **claim/execute** pending actions on each run.
+
 > **Never commit** real tokens, SSH passwords, or inventory files.  
 > Use `deploy/fleet-deploy.example.sh` as a template only.
 
@@ -176,6 +236,7 @@ Windows: schedule `agent/collect-windows.ps1` every minute with the same three e
 | Network | Allow TCP `5850` only from Tailscale (`100.64.0.0/10`) or bind to the Tailscale interface |
 | Auth | Rotate `MONITOR_INGEST_TOKEN`; treat Nezha PAT as read-only inventory scope |
 | Secrets | Store in `/etc/monitor-dashboard/env` with mode `0600` |
+| Actions | Whitelist only; UI confirm required; audit rows in SQLite `actions` |
 | Public IP | Do **not** publish `0.0.0.0/0` for this port |
 
 If you open the dashboard on your Tailscale IP and the public IP times out, you are configured correctly.
@@ -196,8 +257,11 @@ Device illustrations live under `frontend/public/devices/` (NAS, mini-PC, cloud,
 
 ## Roadmap
 
+- [x] Remote reboot / shutdown  
+- [x] One-click system update  
+- [x] Auto-detected developer runtimes + per-tool update  
 - [ ] Optional OIDC gate in front of the UI  
-- [ ] Per-pool health alerts via Telegram / webhook  
+- [ ] Per-pool / action alerts via Telegram / webhook  
 - [ ] Multi-dashboard tenants on one host  
 - [ ] Official Homebrew / apt packaging for agents  
 

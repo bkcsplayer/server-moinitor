@@ -513,6 +513,110 @@ table.data tr:last-child td { border-bottom: none; }
 .pad-left .uptime-value { font-size: 16px; }
 .pad-left .check-row { padding: 6px 8px; font-size: 12px; }
 
+.action-panel {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.action-title {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.action-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.action-btn {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  color: #fff;
+  min-height: 40px;
+}
+.action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.action-btn.reboot {
+  background: linear-gradient(135deg, #c4473a, #f0564a);
+  border-color: #f0564a66;
+}
+.action-btn.update {
+  background: linear-gradient(135deg, #1f6bb8, #3da5f5);
+  border-color: #3da5f566;
+}
+.action-hint {
+  font-size: 11px;
+  color: var(--accent);
+  line-height: 1.35;
+}
+.action-hint.warn { color: var(--warn, #f5b83d); }
+.action-hint.muted { color: var(--muted); }
+
+.runtime-panel.compact {
+  margin-top: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+.runtime-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.runtime-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  background: #0d182e;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.runtime-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.runtime-meta strong {
+  font-size: 12px;
+  text-transform: lowercase;
+}
+.runtime-meta span {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.runtime-update {
+  flex: none;
+  border: 1px solid #2f7fe066;
+  background: #14233c;
+  color: var(--accent);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.runtime-update:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.runtime-update:hover:not(:disabled) {
+  background: #1a3355;
+}
+
 .pad-mid {
   display: flex;
   flex-direction: column;

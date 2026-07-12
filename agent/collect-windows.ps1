@@ -122,7 +122,62 @@ $system = @{
     collected_at   = [int][double]::Parse((Get-Date -UFormat %s))
 }
 
-$payload = @{
+function Get-ToolVersion($id, $command, $argList, $manager) {
+    $cmd = Get-Command $command -ErrorAction SilentlyContinue
+    if (-not $cmd) { return $null }
+    try {
+        $pinfo = New-Object System.Diagnostics.ProcessStartInfo
+        $pinfo.FileName = $cmd.Source
+        $pinfo.Arguments = ($argList -join ' ')
+        $pinfo.RedirectStandardOutput = $true
+        $pinfo.RedirectStandardError = $true
+        $pinfo.UseShellExecute = $false
+        $pinfo.CreateNoWindow = $true
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $pinfo
+        [void]$p.Start()
+        if (-not $p.WaitForExit(8000)) {
+            try { $p.Kill() } catch {}
+            return $null
+        }
+        $out = $p.StandardOutput.ReadToEnd() + "`n" + $p.StandardError.ReadToEnd()
+    } catch { return $null }
+    if (-not $out) { return $null }
+    $m = [regex]::Match($out, '(\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?)')
+    if (-not $m.Success) { return $null }
+    return @{
+        id      = $id
+        name    = $id
+        version = $m.Groups[1].Value
+        manager = $manager
+        path    = $cmd.Source
+    }
+}
+
+$runtimes = @()
+$probes = @(
+    @{ id='python'; cmd='python'; args=@('--version'); mgr='winget' },
+    @{ id='node'; cmd='node'; args=@('--version'); mgr='winget' },
+    @{ id='npm'; cmd='npm'; args=@('--version'); mgr='npm' },
+    @{ id='pnpm'; cmd='pnpm'; args=@('--version'); mgr='npm' },
+    @{ id='yarn'; cmd='yarn'; args=@('--version'); mgr='npm' },
+    @{ id='docker'; cmd='docker'; args=@('--version'); mgr='winget' },
+    @{ id='go'; cmd='go'; args=@('version'); mgr='winget' },
+    @{ id='rust'; cmd='rustc'; args=@('--version'); mgr='rustup' },
+    @{ id='java'; cmd='java'; args=@('-version'); mgr='winget' },
+    @{ id='git'; cmd='git'; args=@('--version'); mgr='winget' },
+    @{ id='dotnet'; cmd='dotnet'; args=@('--version'); mgr='winget' },
+    @{ id='cuda'; cmd='nvcc'; args=@('--version'); mgr='cuda' },
+    @{ id='cmake'; cmd='cmake'; args=@('--version'); mgr='winget' },
+    @{ id='uv'; cmd='uv'; args=@('--version'); mgr='pip' },
+    @{ id='poetry'; cmd='poetry'; args=@('--version'); mgr='pip' }
+)
+foreach ($p in $probes) {
+    $item = Get-ToolVersion $p.id $p.cmd $p.args $p.mgr
+    if ($item) { $runtimes += $item }
+}
+
+$payloadObj = @{
     server_key = $serverKey
     disks      = $disks
     pools      = $pools
@@ -132,13 +187,71 @@ $payload = @{
     network    = $network
     logs       = $logs
     system     = $system
+    runtimes   = $runtimes
     storage_summary = @{
         pool_count  = $pools.Count
         disk_count  = $disks.Count
         total_bytes = ($pools | Measure-Object -Property total_bytes -Sum).Sum
         used_bytes  = ($pools | Measure-Object -Property used_bytes -Sum).Sum
     }
-} | ConvertTo-Json -Depth 6
+    capabilities = @{
+        reboot         = $true
+        shutdown       = $true
+        system_update  = $true
+        runtime_update = $true
+    }
+}
+$payload = $payloadObj | ConvertTo-Json -Depth 6
 
 $headers = @{ Authorization = "Bearer $token"; "Content-Type" = "application/json" }
-Invoke-RestMethod -Uri $url -Method Post -Body $payload -Headers $headers -TimeoutSec 20 | Out-Null
+Invoke-RestMethod -Uri $url -Method Post -Body $payload -Headers $headers -TimeoutSec 30 | Out-Null
+
+# Claim and execute pending actions (short timeout; skip winget interactive hangs)
+$base = $url -replace '/api/ingest$',''
+try {
+    $claimBody = @{ server_key = $serverKey } | ConvertTo-Json
+    $claimed = Invoke-RestMethod -Uri "$base/api/actions/claim" -Method Post -Body $claimBody -Headers $headers -TimeoutSec 15
+    foreach ($act in @($claimed.actions)) {
+        $status = 'done'
+        $result = ''
+        try {
+            switch ($act.action) {
+                'reboot' {
+                    Start-Process shutdown -ArgumentList '/r','/t','60','/c','monitor-dashboard reboot' -WindowStyle Hidden
+                    $result = 'reboot scheduled in 60s'
+                }
+                'shutdown' {
+                    Start-Process shutdown -ArgumentList '/s','/t','60','/c','monitor-dashboard shutdown' -WindowStyle Hidden
+                    $result = 'shutdown scheduled in 60s'
+                }
+                'system_update' {
+                    $result = 'queued winget upgrade --all (run manually if needed)'
+                    Start-Process winget -ArgumentList 'upgrade','--all','--accept-package-agreements','--accept-source-agreements' -WindowStyle Hidden
+                }
+                'runtime_update' {
+                    $map = @{
+                        python = @('winget','upgrade','--id','Python.Python.3.12','--accept-package-agreements','--accept-source-agreements')
+                        node   = @('winget','upgrade','--id','OpenJS.NodeJS.LTS','--accept-package-agreements','--accept-source-agreements')
+                        git    = @('winget','upgrade','--id','Git.Git','--accept-package-agreements','--accept-source-agreements')
+                        docker = @('winget','upgrade','--id','Docker.DockerDesktop','--accept-package-agreements','--accept-source-agreements')
+                        go     = @('winget','upgrade','--id','GoLang.Go','--accept-package-agreements','--accept-source-agreements')
+                        rust   = @('rustup','update','stable')
+                        npm    = @('npm','install','-g','npm@latest')
+                    }
+                    $cmd = $map[$act.target]
+                    if (-not $cmd) { throw "no recipe for $($act.target)" }
+                    Start-Process $cmd[0] -ArgumentList $cmd[1..($cmd.Length-1)] -WindowStyle Hidden
+                    $result = "started update for $($act.target)"
+                }
+                default { throw "unknown action $($act.action)" }
+            }
+        } catch {
+            $status = 'failed'
+            $result = "$_"
+        }
+        $resBody = @{ status = $status; result = $result } | ConvertTo-Json
+        Invoke-RestMethod -Uri "$base/api/actions/$($act.id)/result" -Method Post -Body $resBody -Headers $headers -TimeoutSec 15 | Out-Null
+    }
+} catch {
+    # claim optional; ignore
+}
