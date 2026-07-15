@@ -1,5 +1,7 @@
 # Push disk/pool/network/GPU/log details to the monitor dashboard (Windows).
+# Must not flash console windows — scheduled every minute in interactive session.
 $ErrorActionPreference = "SilentlyContinue"
+$ProgressPreference = "SilentlyContinue"
 
 $url = $env:MONITOR_URL
 $token = $env:MONITOR_TOKEN
@@ -16,6 +18,53 @@ function Format-Size($bytes) {
         if ($b -ge $pair[1]) { return "{0:N1} {1}" -f ($b / $pair[1]), $pair[0] }
     }
     return "$([int]$b) B"
+}
+
+function Invoke-Silent([string]$FileName, [string]$Arguments = "", [int]$TimeoutMs = 8000) {
+    if (-not $FileName -or -not (Test-Path -LiteralPath $FileName)) { return "" }
+    try {
+        $pinfo = New-Object System.Diagnostics.ProcessStartInfo
+        if ($FileName -match '\.(cmd|bat)$') {
+            $pinfo.FileName = "$env:SystemRoot\System32\cmd.exe"
+            $quoted = '"' + $FileName + '"'
+            $pinfo.Arguments = "/d /c $quoted $Arguments"
+        } else {
+            $pinfo.FileName = $FileName
+            $pinfo.Arguments = $Arguments
+        }
+        $pinfo.RedirectStandardOutput = $true
+        $pinfo.RedirectStandardError = $true
+        $pinfo.UseShellExecute = $false
+        $pinfo.CreateNoWindow = $true
+        $pinfo.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $pinfo
+        [void]$p.Start()
+        if (-not $p.WaitForExit($TimeoutMs)) {
+            try { $p.Kill() } catch {}
+            return ""
+        }
+        return ($p.StandardOutput.ReadToEnd() + "`n" + $p.StandardError.ReadToEnd())
+    } catch {
+        return ""
+    }
+}
+
+function Start-SilentProcess([string]$File, [string[]]$ArgList) {
+    $argStr = ($ArgList | ForEach-Object {
+        if ($_ -match '\s') { '"' + $_ + '"' } else { $_ }
+    }) -join ' '
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $File
+    $psi.Arguments = $argStr
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    [void]$proc.Start()
 }
 
 # Physical disks only
@@ -66,18 +115,47 @@ foreach ($name in $watch) {
     }
 }
 
+# nvidia-smi is a console app and may flash even with CreateNoWindow; cache ~2 min
 $gpu = $null
-$smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
-if ($smi) {
-    $line = & nvidia-smi --query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1
-    if ($line) {
-        $parts = $line -split ",\s*"
-        $gpu = @{
-            name      = $parts[0]
-            temp      = [int]$parts[1]
-            util_pct  = [int]$parts[2]
-            mem_used  = "$($parts[3]) MiB"
-            mem_total = "$($parts[4]) MiB"
+$gpuCachePath = Join-Path $PSScriptRoot "gpu-cache.json"
+$gpuFromCache = $false
+if (Test-Path $gpuCachePath) {
+    try {
+        $gpuAge = (Get-Date) - (Get-Item $gpuCachePath).LastWriteTime
+        if ($gpuAge.TotalMinutes -lt 2) {
+            $cachedGpu = Get-Content $gpuCachePath -Raw | ConvertFrom-Json
+            if ($cachedGpu) {
+                $gpu = @{
+                    name      = $cachedGpu.name
+                    temp      = [int]$cachedGpu.temp
+                    util_pct  = [int]$cachedGpu.util_pct
+                    mem_used  = $cachedGpu.mem_used
+                    mem_total = $cachedGpu.mem_total
+                }
+                $gpuFromCache = $true
+            }
+        }
+    } catch { $gpuFromCache = $false }
+}
+if (-not $gpuFromCache) {
+    $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if ($smi) {
+        $line = Invoke-Silent $smi.Source "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits" 5000
+        $line = ($line -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+        if ($line) {
+            $parts = $line -split ",\s*"
+            if ($parts.Count -ge 5) {
+                $gpu = @{
+                    name      = $parts[0]
+                    temp      = [int]$parts[1]
+                    util_pct  = [int]$parts[2]
+                    mem_used  = "$($parts[3]) MiB"
+                    mem_total = "$($parts[4]) MiB"
+                }
+                try {
+                    ($gpu | ConvertTo-Json -Depth 3) | Set-Content -Path $gpuCachePath -Encoding UTF8
+                } catch {}
+            }
         }
     }
 }
@@ -102,9 +180,10 @@ $logs = @()
 try {
     Get-WinEvent -FilterHashtable @{ LogName = "System"; Level = 2, 3 } -MaxEvents 20 -ErrorAction SilentlyContinue |
         ForEach-Object {
+            $msg = ("[{0}] {1}" -f $_.TimeCreated.ToString("yyyy-MM-dd HH:mm"), $_.Message)
             $logs += @{
                 source = $_.ProviderName
-                line   = ("[{0}] {1}" -f $_.TimeCreated.ToString("yyyy-MM-dd HH:mm"), $_.Message).Substring(0, [Math]::Min(240, ("[{0}] {1}" -f $_.TimeCreated.ToString("yyyy-MM-dd HH:mm"), $_.Message).Length))
+                line   = $msg.Substring(0, [Math]::Min(240, $msg.Length))
             }
         }
 } catch {}
@@ -125,23 +204,9 @@ $system = @{
 function Get-ToolVersion($id, $command, $argList, $manager) {
     $cmd = Get-Command $command -ErrorAction SilentlyContinue
     if (-not $cmd) { return $null }
-    try {
-        $pinfo = New-Object System.Diagnostics.ProcessStartInfo
-        $pinfo.FileName = $cmd.Source
-        $pinfo.Arguments = ($argList -join ' ')
-        $pinfo.RedirectStandardOutput = $true
-        $pinfo.RedirectStandardError = $true
-        $pinfo.UseShellExecute = $false
-        $pinfo.CreateNoWindow = $true
-        $p = New-Object System.Diagnostics.Process
-        $p.StartInfo = $pinfo
-        [void]$p.Start()
-        if (-not $p.WaitForExit(8000)) {
-            try { $p.Kill() } catch {}
-            return $null
-        }
-        $out = $p.StandardOutput.ReadToEnd() + "`n" + $p.StandardError.ReadToEnd()
-    } catch { return $null }
+    $exe = $cmd.Source
+    if (-not $exe) { return $null }
+    $out = Invoke-Silent $exe ($argList -join ' ') 6000
     if (-not $out) { return $null }
     $m = [regex]::Match($out, '(\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?)')
     if (-not $m.Success) { return $null }
@@ -150,31 +215,57 @@ function Get-ToolVersion($id, $command, $argList, $manager) {
         name    = $id
         version = $m.Groups[1].Value
         manager = $manager
-        path    = $cmd.Source
+        path    = $exe
     }
 }
 
+# Cache runtimes 30 minutes so we do not spawn console tools every minute
+$cachePath = Join-Path $PSScriptRoot "runtimes-cache.json"
 $runtimes = @()
-$probes = @(
-    @{ id='python'; cmd='python'; args=@('--version'); mgr='winget' },
-    @{ id='node'; cmd='node'; args=@('--version'); mgr='winget' },
-    @{ id='npm'; cmd='npm'; args=@('--version'); mgr='npm' },
-    @{ id='pnpm'; cmd='pnpm'; args=@('--version'); mgr='npm' },
-    @{ id='yarn'; cmd='yarn'; args=@('--version'); mgr='npm' },
-    @{ id='docker'; cmd='docker'; args=@('--version'); mgr='winget' },
-    @{ id='go'; cmd='go'; args=@('version'); mgr='winget' },
-    @{ id='rust'; cmd='rustc'; args=@('--version'); mgr='rustup' },
-    @{ id='java'; cmd='java'; args=@('-version'); mgr='winget' },
-    @{ id='git'; cmd='git'; args=@('--version'); mgr='winget' },
-    @{ id='dotnet'; cmd='dotnet'; args=@('--version'); mgr='winget' },
-    @{ id='cuda'; cmd='nvcc'; args=@('--version'); mgr='cuda' },
-    @{ id='cmake'; cmd='cmake'; args=@('--version'); mgr='winget' },
-    @{ id='uv'; cmd='uv'; args=@('--version'); mgr='pip' },
-    @{ id='poetry'; cmd='poetry'; args=@('--version'); mgr='pip' }
-)
-foreach ($p in $probes) {
-    $item = Get-ToolVersion $p.id $p.cmd $p.args $p.mgr
-    if ($item) { $runtimes += $item }
+$useCache = $false
+if (Test-Path $cachePath) {
+    try {
+        $age = (Get-Date) - (Get-Item $cachePath).LastWriteTime
+        if ($age.TotalMinutes -lt 30) {
+            $cached = Get-Content $cachePath -Raw | ConvertFrom-Json
+            if ($cached) {
+                $runtimes = @($cached | ForEach-Object {
+                    @{
+                        id = $_.id; name = $_.name; version = $_.version
+                        manager = $_.manager; path = $_.path
+                    }
+                })
+                $useCache = $true
+            }
+        }
+    } catch { $useCache = $false }
+}
+
+if (-not $useCache) {
+    $probes = @(
+        @{ id='python'; cmd='python'; args=@('--version'); mgr='winget' },
+        @{ id='node'; cmd='node'; args=@('--version'); mgr='winget' },
+        @{ id='npm'; cmd='npm'; args=@('--version'); mgr='npm' },
+        @{ id='pnpm'; cmd='pnpm'; args=@('--version'); mgr='npm' },
+        @{ id='yarn'; cmd='yarn'; args=@('--version'); mgr='npm' },
+        @{ id='docker'; cmd='docker'; args=@('--version'); mgr='winget' },
+        @{ id='go'; cmd='go'; args=@('version'); mgr='winget' },
+        @{ id='rust'; cmd='rustc'; args=@('--version'); mgr='rustup' },
+        @{ id='java'; cmd='java'; args=@('-version'); mgr='winget' },
+        @{ id='git'; cmd='git'; args=@('--version'); mgr='winget' },
+        @{ id='dotnet'; cmd='dotnet'; args=@('--version'); mgr='winget' },
+        @{ id='cuda'; cmd='nvcc'; args=@('--version'); mgr='cuda' },
+        @{ id='cmake'; cmd='cmake'; args=@('--version'); mgr='winget' },
+        @{ id='uv'; cmd='uv'; args=@('--version'); mgr='pip' },
+        @{ id='poetry'; cmd='poetry'; args=@('--version'); mgr='pip' }
+    )
+    foreach ($p in $probes) {
+        $item = Get-ToolVersion $p.id $p.cmd $p.args $p.mgr
+        if ($item) { $runtimes += $item }
+    }
+    try {
+        ($runtimes | ConvertTo-Json -Depth 4) | Set-Content -Path $cachePath -Encoding UTF8
+    } catch {}
 }
 
 $payloadObj = @{
@@ -206,7 +297,7 @@ $payload = $payloadObj | ConvertTo-Json -Depth 6
 $headers = @{ Authorization = "Bearer $token"; "Content-Type" = "application/json" }
 Invoke-RestMethod -Uri $url -Method Post -Body $payload -Headers $headers -TimeoutSec 30 | Out-Null
 
-# Claim and execute pending actions (short timeout; skip winget interactive hangs)
+# Claim and execute pending actions
 $base = $url -replace '/api/ingest$',''
 try {
     $claimBody = @{ server_key = $serverKey } | ConvertTo-Json
@@ -217,30 +308,38 @@ try {
         try {
             switch ($act.action) {
                 'reboot' {
-                    Start-Process shutdown -ArgumentList '/r','/t','60','/c','monitor-dashboard reboot' -WindowStyle Hidden
+                    Start-SilentProcess "$env:SystemRoot\System32\shutdown.exe" @('/r','/t','60','/c','monitor-dashboard reboot')
                     $result = 'reboot scheduled in 60s'
                 }
                 'shutdown' {
-                    Start-Process shutdown -ArgumentList '/s','/t','60','/c','monitor-dashboard shutdown' -WindowStyle Hidden
+                    Start-SilentProcess "$env:SystemRoot\System32\shutdown.exe" @('/s','/t','60','/c','monitor-dashboard shutdown')
                     $result = 'shutdown scheduled in 60s'
                 }
                 'system_update' {
-                    $result = 'queued winget upgrade --all (run manually if needed)'
-                    Start-Process winget -ArgumentList 'upgrade','--all','--accept-package-agreements','--accept-source-agreements' -WindowStyle Hidden
+                    $winget = (Get-Command winget -ErrorAction SilentlyContinue).Source
+                    if ($winget) {
+                        Start-SilentProcess $winget @('upgrade','--all','--accept-package-agreements','--accept-source-agreements')
+                        $result = 'started winget upgrade --all (background)'
+                    } else {
+                        throw 'winget not found'
+                    }
                 }
                 'runtime_update' {
                     $map = @{
-                        python = @('winget','upgrade','--id','Python.Python.3.12','--accept-package-agreements','--accept-source-agreements')
-                        node   = @('winget','upgrade','--id','OpenJS.NodeJS.LTS','--accept-package-agreements','--accept-source-agreements')
-                        git    = @('winget','upgrade','--id','Git.Git','--accept-package-agreements','--accept-source-agreements')
-                        docker = @('winget','upgrade','--id','Docker.DockerDesktop','--accept-package-agreements','--accept-source-agreements')
-                        go     = @('winget','upgrade','--id','GoLang.Go','--accept-package-agreements','--accept-source-agreements')
-                        rust   = @('rustup','update','stable')
-                        npm    = @('npm','install','-g','npm@latest')
+                        python = @{ file='winget'; args=@('upgrade','--id','Python.Python.3.12','--accept-package-agreements','--accept-source-agreements') }
+                        node   = @{ file='winget'; args=@('upgrade','--id','OpenJS.NodeJS.LTS','--accept-package-agreements','--accept-source-agreements') }
+                        git    = @{ file='winget'; args=@('upgrade','--id','Git.Git','--accept-package-agreements','--accept-source-agreements') }
+                        docker = @{ file='winget'; args=@('upgrade','--id','Docker.DockerDesktop','--accept-package-agreements','--accept-source-agreements') }
+                        go     = @{ file='winget'; args=@('upgrade','--id','GoLang.Go','--accept-package-agreements','--accept-source-agreements') }
+                        rust   = @{ file='rustup'; args=@('update','stable') }
+                        npm    = @{ file='npm'; args=@('install','-g','npm@latest') }
                     }
-                    $cmd = $map[$act.target]
-                    if (-not $cmd) { throw "no recipe for $($act.target)" }
-                    Start-Process $cmd[0] -ArgumentList $cmd[1..($cmd.Length-1)] -WindowStyle Hidden
+                    $recipe = $map[$act.target]
+                    if (-not $recipe) { throw "no recipe for $($act.target)" }
+                    $exe = (Get-Command $recipe.file -ErrorAction SilentlyContinue).Source
+                    if (-not $exe) { throw "$($recipe.file) not found" }
+                    Start-SilentProcess $exe $recipe.args
+                    Remove-Item $cachePath -Force -ErrorAction SilentlyContinue
                     $result = "started update for $($act.target)"
                 }
                 default { throw "unknown action $($act.action)" }

@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="docs/images/banner.png" alt="server-moinitor banner" width="100%" />
 </p>
 
@@ -44,6 +44,8 @@ Homelabs and multi-cloud fleets outgrow a single probe UI. You need:
 | **Dev environment inventory** | Auto-detects Python, Node, Docker, Go, CUDA, Git, and more — with versions. |
 | **Per-runtime update** | Each toolchain row has an **Update** button. |
 | **Auto discovery** | Newly installed tools appear on the next collect cycle — no dashboard redeploy. |
+| **Brand + favicon** | Cockpit topbar logo and browser tab icon (`frontend/public/`). |
+| **Silent Windows agent** | `wscript` hidden launcher + cached probes — no console flash every minute. |
 
 ---
 
@@ -220,7 +222,16 @@ sudo MONITOR_TOKEN=... SERVER_KEY=edge-nas-01 \
   ./deploy/install-collector.sh
 ```
 
-Windows: schedule `agent/collect-windows.ps1` every minute with the same three env vars.
+Windows (recommended — no console flash):
+
+```powershell
+.\deploy\install-collector-windows.ps1 `
+  -MonitorUrl "http://YOUR_DASHBOARD_TAILSCALE_IP:5850/api/ingest" `
+  -MonitorToken "..." `
+  -ServerKey "workstation-gpu"
+```
+
+This registers a hidden scheduled task via `wscript` + `agent/run-hidden.vbs`.
 
 Agents both **push ingest** and **claim/execute** pending actions on each run.
 

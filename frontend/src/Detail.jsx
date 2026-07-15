@@ -418,12 +418,7 @@ function CockpitBody({
         <MetricCard
           kind="net"
           title="网络速率"
-          value={
-            <>
-              ↓ {formatBytes(server.net_in, "/s")}
-              <br />↑ {formatBytes(server.net_out, "/s")}
-            </>
-          }
+          value={`↓ ${formatBytes(server.net_in, "/s")}  ↑ ${formatBytes(server.net_out, "/s")}`}
           valueClass="metric-value-sm"
           sub={`累计 ↓ ${formatBytes(server.transfer_in)} · ↑ ${formatBytes(server.transfer_out)}`}
           spark={netSpark}

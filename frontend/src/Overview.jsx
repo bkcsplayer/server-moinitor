@@ -78,12 +78,7 @@ export default function Overview() {
     <>
       <div className="topbar">
         <div className="logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2">
-            <rect x="3" y="4" width="18" height="7" rx="1.5" />
-            <rect x="3" y="13" width="18" height="7" rx="1.5" />
-            <circle cx="7" cy="7.5" r="0.8" fill="#fff" />
-            <circle cx="7" cy="16.5" r="0.8" fill="#fff" />
-          </svg>
+          <img src="/logo.png" alt="" width="34" height="34" />
         </div>
         <h1>服务器监控中心</h1>
         <div className="spacer" />

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Install the monitor collector on a Linux node (systemd).
 # Usage: sudo MONITOR_TOKEN=xxx SERVER_KEY=yyy [SERVICES=a,b] ./install-collector.sh
 set -euo pipefail

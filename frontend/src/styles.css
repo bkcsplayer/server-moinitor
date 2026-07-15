@@ -44,10 +44,12 @@ a { color: inherit; text-decoration: none; }
 .topbar h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: 0.5px; }
 .topbar .logo {
   width: 34px; height: 34px; border-radius: 9px;
-  background: linear-gradient(135deg, #2f7fe0, #34d3a6);
+  background: #000;
   display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  flex: none;
 }
-.topbar .logo svg { width: 20px; height: 20px; }
+.topbar .logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .topbar .spacer { flex: 1; }
 .summary-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip {
@@ -301,12 +303,26 @@ table.data tr:last-child td { border-bottom: none; }
 .metric-icon.net { background: linear-gradient(135deg, #2a6bb8, #5bc0de); }
 .metric-icon.temp { background: linear-gradient(135deg, #c47a1a, #f5b83d); }
 .metric-title { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.metric-body {
+  min-width: 0;
+  overflow: hidden;
+}
 .metric-value {
   font-size: 28px; font-weight: 700;
   font-variant-numeric: tabular-nums; line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.metric-value-sm { font-size: 16px; font-weight: 700; line-height: 1.35; }
-.metric-sub { color: var(--muted); font-size: 12px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric-value-sm { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.metric-sub {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .spark { width: 100%; height: 64px; }
 
 .cockpit-right { display: flex; flex-direction: column; gap: 12px; }
@@ -626,10 +642,13 @@ table.data tr:last-child td { border-bottom: none; }
   min-height: 0;
   flex: 1;
   padding: 10px 12px;
-  grid-template-columns: 44px 1fr 120px;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(96px, 120px);
+  align-items: center;
 }
-.pad-mid .metric-value { font-size: 24px; }
-.pad-mid .spark { height: 52px; }
+.pad-mid .metric-value { font-size: 22px; }
+.pad-mid .metric-value-sm { font-size: 13px; }
+.pad-mid .metric-sub { font-size: 10.5px; }
+.pad-mid .spark { height: 48px; }
 
 .pad-right {
   display: flex;
