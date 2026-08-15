@@ -571,6 +571,50 @@ def process_actions(base: str, token: str, server_key: str) -> None:
         print(f"action {action_id} {action} -> {status}")
 
 
+def ensure_nezha_agent() -> None:
+    """Restart nezha-agent when it died (common after DSM self-update)."""
+    agent = "/opt/nezha/agent/nezha-agent"
+    config = "/opt/nezha/agent/config.yml"
+    if os.geteuid() != 0 or not os.path.isfile(agent) or not os.path.isfile(config):
+        return
+    if "/opt/nezha/agent/nezha-agent" in run(["ps", "aux"]):
+        return
+    try:
+        log = open("/var/log/nezha-agent.log", "a", encoding="utf-8")
+        subprocess.Popen(
+            [agent, "-c", config],
+            stdout=log,
+            stderr=log,
+            start_new_session=True,
+        )
+    except OSError:
+        pass
+
+
+def maybe_apply_patches() -> None:
+    """Install updated agent files dropped in monitor-patch/ (runs as root)."""
+    if os.geteuid() != 0:
+        return
+    patch_dir = os.environ.get(
+        "MONITOR_PATCH_DIR", "/volume1/homes/bkcsplayer/monitor-patch"
+    )
+    pairs = (
+        ("monitor-collect-loop.sh", "/opt/monitor-collect/loop.sh"),
+        ("collect-linux.py", "/opt/monitor-collect/collect-linux.py"),
+    )
+    for name, dst in pairs:
+        src = os.path.join(patch_dir, name)
+        if not os.path.isfile(src):
+            continue
+        try:
+            if os.path.isfile(dst) and os.path.getmtime(src) <= os.path.getmtime(dst):
+                continue
+            shutil.copy2(src, dst)
+            os.chmod(dst, 0o755)
+        except OSError:
+            pass
+
+
 def main() -> int:
     url = os.environ.get("MONITOR_URL", "").strip()
     token = os.environ.get("MONITOR_TOKEN", "").strip()
@@ -578,6 +622,9 @@ def main() -> int:
     if not url or not token or not server_key:
         print("MONITOR_URL / MONITOR_TOKEN / MONITOR_SERVER_KEY required", file=sys.stderr)
         return 1
+
+    ensure_nezha_agent()
+    maybe_apply_patches()
 
     pools = collect_pools()
     disks = collect_disks()

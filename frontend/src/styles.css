@@ -105,6 +105,24 @@ a { color: inherit; text-decoration: none; }
 .badge.warning { background: #3a2e10; color: var(--warn); }
 .badge.critical { background: #3d1512; color: var(--crit); }
 .badge.offline { background: #232d3f; color: var(--off); }
+/* Ingest staleness is orthogonal to node health: a node can be online with a
+   dead collector, or offline with 5-minute-old numbers. The four badges above
+   are solid fills carrying health, so this one is the only OUTLINED badge --
+   the shape carries the meaning instead of a fifth colour competing with
+   ok/warn/crit/off, and it stays distinguishable without colour vision.
+   1px padding trim keeps it the same height as the filled badges. */
+.badge.stale {
+  background: transparent;
+  color: var(--muted);
+  border: 1px dashed var(--off);
+  padding: 1px 7px;
+}
+/* Stale figures keep full contrast -- opacity would break the 4.5:1 floor.
+   The dotted rule is the signal; the title attribute carries the exact age. */
+.stale-value {
+  border-bottom: 1px dotted var(--off);
+  cursor: help;
+}
 .meters { display: flex; flex-direction: column; gap: 8px; }
 .meter { display: grid; grid-template-columns: 44px 1fr 52px; align-items: center; gap: 10px; font-size: 12.5px; }
 .meter .label { color: var(--muted); }

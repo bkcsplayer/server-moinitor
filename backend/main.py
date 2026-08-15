@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import pathlib
+import time
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -15,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from nezha import NezhaFeed
+from nezha import NezhaFeed, health_level
 from store import Store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -32,6 +33,11 @@ NEZHA_WS_URL = os.environ.get(
 )
 NEZHA_ORIGIN = os.environ.get("NEZHA_ORIGIN", "http://127.0.0.1:8008")
 NEZHA_TOKEN = os.environ.get("NEZHA_API_TOKEN", "")
+
+# Every collector pushes once a minute (systemd timer 60s+10s jitter, Windows
+# scheduled task 1min, Synology loop 60s). 300s = four missed cycles, so a slow
+# cycle never flaps, but a dead collector surfaces in minutes instead of never.
+INGEST_STALE_AFTER = 300
 
 ALLOWED_ACTIONS = {
     "reboot",
@@ -94,8 +100,23 @@ def check_ingest_auth(request: Request) -> None:
 
 
 def _overlay_storage(item: dict[str, Any], extra: dict[str, Any] | None) -> None:
+    """Merge agent ingest into a server row, flagging how old that ingest is.
+
+    A node whose collector died keeps rendering its last payload (pools, disks,
+    logs, runtimes) as if it were current -- one Synology node showed a
+    believable 5.2% disk figure for 15 days. Age travels with the data so the UI
+    can mark it instead of the backend silently dropping it: a stale number the
+    user can see is stale beats no number at all.
+    """
     if not extra:
         return
+    received = extra.get("_received_at")
+    try:
+        age = max(0.0, time.time() - float(received))
+    except (TypeError, ValueError):
+        age = None  # no timestamp -> unknown, and unknown is never treated as fresh
+    item["ingest_age"] = age
+    item["ingest_stale"] = age is None or age > INGEST_STALE_AFTER
     summary = extra.get("storage_summary") or {}
     pools = extra.get("pools") or []
     total = int(summary.get("total_bytes") or summary.get("total") or 0)
@@ -110,6 +131,35 @@ def _overlay_storage(item: dict[str, Any], extra: dict[str, Any] | None) -> None
         item["storage_source"] = "ingest"
 
 
+def _overlay_ingest_liveness(item: dict[str, Any], extra: dict[str, Any] | None) -> None:
+    """Keep nodes online when the collector is alive but the Nezha probe died.
+
+    Synology nezha-agent can exit after self-update with no rc.d restart; the
+    minute loop collector keeps pushing. Without this, a healthy NAS looks dead.
+    """
+    if not extra or item.get("ingest_stale") or item.get("online"):
+        return
+    item["nezha_offline"] = True
+    item["online"] = True
+    system = extra.get("system") or {}
+    mem_total = int(system.get("mem_total") or 0)
+    mem_avail = int(system.get("mem_available") or 0)
+    if mem_total > 0:
+        mem_used = max(mem_total - mem_avail, 0)
+        item["mem_total"] = float(mem_total)
+        item["mem_used"] = float(mem_used)
+        item["mem_pct"] = round(mem_used * 100 / mem_total, 1)
+    for key in ("load1", "load5", "load15"):
+        if key in system:
+            item[key] = float(system[key])
+    item["health"] = health_level(
+        float(item.get("cpu") or 0),
+        float(item.get("mem_pct") or 0),
+        float(item.get("disk_pct") or 0),
+        item.get("temp"),
+    )
+
+
 def merged_servers() -> list[dict[str, Any]]:
     ingest_map = store.load_all_ingest()
     servers = []
@@ -118,6 +168,7 @@ def merged_servers() -> list[dict[str, Any]]:
         extra = ingest_map.get(server["key"])
         item["has_detail"] = bool(extra)
         _overlay_storage(item, extra)
+        _overlay_ingest_liveness(item, extra)
         servers.append(item)
     return servers
 
@@ -137,6 +188,7 @@ def api_server_detail(server_id: int) -> dict[str, Any]:
             detail["actions"] = store.recent_actions(server["key"], 15)
             detail["pending_actions"] = store.pending_count(server["key"])
             _overlay_storage(detail, ingest)
+            _overlay_ingest_liveness(detail, ingest)
             return detail
     raise HTTPException(404, "unknown server")
 

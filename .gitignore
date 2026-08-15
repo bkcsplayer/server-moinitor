@@ -16,6 +16,7 @@ deploy/fleet-deploy.sh
 **/secrets/
 **/*SERVERS_INVENTORY*
 **/MEMORY.md
+ADD-SERVER.md
 **/OPERATIONS_RUNBOOK.md
 
 # Node / frontend

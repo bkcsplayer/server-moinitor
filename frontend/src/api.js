@@ -22,6 +22,8 @@ export function formatUptime(seconds) {
   return `${minutes} 分钟`;
 }
 
+export { formatAge, staleAgeOf } from "./staleness";
+
 export function healthText(level) {
   return (
     { ok: "正常", warning: "注意", critical: "异常", offline: "离线" }[level] ||

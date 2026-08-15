@@ -214,13 +214,25 @@ npm run build
 
 ### 3. Collectors
 
-Linux / Synology:
+Linux (systemd):
 
 ```bash
 sudo MONITOR_TOKEN=... SERVER_KEY=edge-nas-01 \
   MONITOR_URL=http://YOUR_DASHBOARD_TAILSCALE_IP:5850/api/ingest \
   ./deploy/install-collector.sh
 ```
+
+Synology DSM (**no systemd** — use the loop + `rc.d` variant):
+
+```bash
+sudo MONITOR_TOKEN=... SERVER_KEY=loc-x86-syno-nas \
+  MONITOR_URL=http://YOUR_DASHBOARD_TAILSCALE_IP:5850/api/ingest \
+  ./deploy/install-collector-synology.sh
+```
+
+Both installers verify one real push before wiring anything up. On DSM, verify
+from `/api/servers/<id>` (`ingest._received_at` within ~120s) — busybox `ps`
+does not reliably list background root processes there.
 
 Windows (recommended — no console flash):
 
@@ -237,6 +249,17 @@ Agents both **push ingest** and **claim/execute** pending actions on each run.
 
 > **Never commit** real tokens, SSH passwords, or inventory files.  
 > Use `deploy/fleet-deploy.example.sh` as a template only.
+
+### 4. Self-checks
+
+No test framework — three dependency-free checks, each guarding a branch that
+has already failed silently in production:
+
+```bash
+python backend/test_overlay_storage.py              # ingest staleness branch
+node --test frontend/src/staleness.test.mjs         # the three staleness states
+./deploy/test-collect-loop-env.sh                   # Synology loop exports env
+```
 
 ---
 

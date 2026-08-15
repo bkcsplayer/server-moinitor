@@ -1,20 +1,41 @@
 import { Link } from "react-router-dom";
-import { formatBytes, formatUptime, healthText, useLiveServers } from "./api";
+import {
+  formatAge,
+  formatBytes,
+  formatUptime,
+  healthText,
+  staleAgeOf,
+  useLiveServers,
+} from "./api";
 
-function Meter({ label, pct, text }) {
+/** staleAge: false when current, else seconds (or null for unknown age). */
+function Meter({ label, pct, text, staleAge = false }) {
   const level = pct >= 90 ? "critical" : pct >= 75 ? "warning" : "";
+  const stale = staleAge !== false;
   return (
     <div className="meter">
       <span className="label">{label}</span>
       <span className="bar">
         <i className={level} style={{ width: `${Math.min(pct, 100)}%` }} />
       </span>
-      <span className="value">{text ?? `${pct.toFixed(0)}%`}</span>
+      <span
+        className={stale ? "value stale-value" : "value"}
+        title={
+          stale
+            ? `采集器已停止上报，这个数字采集于 ${formatAge(staleAge)}`
+            : undefined
+        }
+      >
+        {text ?? `${pct.toFixed(0)}%`}
+      </span>
     </div>
   );
 }
 
 function ServerCard({ server }) {
+  // Only the disk figure can come from ingest; CPU/mem always come from Nezha.
+  const diskStaleAge =
+    server.storage_source === "ingest" ? staleAgeOf(server) : false;
   return (
     <Link
       to={`/server/${server.id}`}
@@ -32,7 +53,7 @@ function ServerCard({ server }) {
           <div className="meters">
             <Meter label="CPU" pct={server.cpu} />
             <Meter label="内存" pct={server.mem_pct} />
-            <Meter label="磁盘" pct={server.disk_pct} />
+            <Meter label="磁盘" pct={server.disk_pct} staleAge={diskStaleAge} />
           </div>
           <div className="card-foot">
             <span>↓ {formatBytes(server.net_in, "/s")}</span>

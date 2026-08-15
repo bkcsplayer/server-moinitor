@@ -3,8 +3,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   fetchDetail,
   fetchHistory,
+  formatAge,
   formatBytes,
   healthText,
+  staleAgeOf,
   useLiveServers,
   enqueueAction,
 } from "./api";
@@ -47,16 +49,21 @@ function healthScore(server) {
 
 function deviceImage(server) {
   const key = server.key || "";
+  // Real-device photos (most specific keys first).
+  if (key.includes("m910q")) return "/devices/device-m910q.jpg";
+  if (key.includes("cm5")) return "/devices/device-cm5.jpg";
+  if (key.includes("n305")) return "/devices/device-n305.jpg";
+  if (key.includes("j4125") || key.includes("azw")) return "/devices/device-j4125.jpg";
+  // B550 PVE stack: the dockerhost VM looks like the 3090 tower, the PVE host like a cloud server.
+  if (key.includes("dockerhost")) return "/devices/device-windows.png";
+  if (key.includes("b550")) return "/devices/device-cloud.png";
   if (key.includes("syno") || key.includes("nas")) return "/devices/device-nas.png";
   if (key.includes("win") || key.includes("3090")) return "/devices/device-windows.png";
   if (key.includes("orin") || key.includes("jetson") || key.includes("nvidia")) {
     return "/devices/device-jetson.png";
   }
-  if (key.includes("rpi") || key.includes("pi") || key.includes("cm5")) {
+  if (key.includes("rpi") || key.includes("pi")) {
     return "/devices/device-pi.png";
-  }
-  if (key.includes("n305") || key.includes("j4125") || key.includes("azw")) {
-    return "/devices/device-minipc.png";
   }
   if (key.startsWith("vps-") || server.group === "cloud") {
     return "/devices/device-cloud.png";
@@ -94,7 +101,9 @@ function storageFromIngest(ingest, server) {
     const total = summary?.total_bytes ?? pools.reduce((s, p) => s + (p.total_bytes || 0), 0);
     const used = summary?.used_bytes ?? pools.reduce((s, p) => s + (p.used_bytes || 0), 0);
     const pct = total > 0 ? (used * 100) / total : 0;
-    return { pools, total, used, pct, source: "pools" };
+    // Age rides along with the figures so every consumer marks them the same
+    // way: false when current, else seconds (null = stale, age unknown).
+    return { pools, total, used, pct, source: "pools", staleAge: staleAgeOf(server) };
   }
   return {
     pools: [],
@@ -102,6 +111,11 @@ function storageFromIngest(ingest, server) {
     used: server.disk_used || 0,
     pct: server.disk_pct || 0,
     source: "nezha",
+    // Usually Nezha's own figures, which have their own freshness signal
+    // (last_active). But the backend also overwrites disk_* from an ingest
+    // storage_summary even when pools is empty -- then these numbers ARE ingest
+    // data and go stale with it. storage_source is what tells the two apart.
+    staleAge: server.storage_source === "ingest" ? staleAgeOf(server) : false,
   };
 }
 
@@ -318,7 +332,9 @@ export default function Detail() {
                 }
               />
             )}
-            {tab === "logs" && <LogsTab logs={logs} ingest={ingest} />}
+            {tab === "logs" && (
+              <LogsTab logs={logs} ingest={ingest} server={server} />
+            )}
             {tab === "settings" && (
               <SettingsTab server={server} sys={sys} ingest={ingest} storage={storage} />
             )}
@@ -453,6 +469,11 @@ function CockpitBody({
               存储池
               {storage.pools.length > 0 ? ` · ${storage.pools.length} 个` : ""}
             </span>
+            {storage.staleAge !== false && (
+              <span className="badge stale" title="采集器已停止上报，以下存储数字是这个时间点的快照">
+                {formatAge(storage.staleAge)}
+              </span>
+            )}
           </h3>
           <div className="storage-row">
             <Chart
@@ -465,7 +486,16 @@ function CockpitBody({
             />
             <div className="storage-meta">
               <div className="storage-size">
-                {formatBytes(storage.used)} / {formatBytes(storage.total)}
+                <span
+                  className={storage.staleAge !== false ? "stale-value" : undefined}
+                  title={
+                    storage.staleAge !== false
+                      ? `采集于 ${formatAge(storage.staleAge)}，不是当前值`
+                      : undefined
+                  }
+                >
+                  {formatBytes(storage.used)} / {formatBytes(storage.total)}
+                </span>
               </div>
               <div className="storage-type">
                 {storage.source === "pools"
@@ -764,7 +794,8 @@ function ComputeTab({
   );
 }
 
-function LogsTab({ logs, ingest }) {
+function LogsTab({ logs, ingest, server }) {
+  const staleAge = staleAgeOf(server);
   return (
     <div className="pad-tab-page">
       <div className="pad-card">
@@ -773,6 +804,11 @@ function LogsTab({ logs, ingest }) {
           {ingest?._received_at
             ? ` · ${new Date(ingest._received_at * 1000).toLocaleString("zh-CN")}`
             : ""}
+          {staleAge !== false && (
+            <span className="badge stale" title="采集器已停止上报，这些是最后一次采集到的日志">
+              {formatAge(staleAge)}
+            </span>
+          )}
         </h3>
         {logs.length ? (
           <div className="log-list">
@@ -794,6 +830,19 @@ function LogsTab({ logs, ingest }) {
 }
 
 function SettingsTab({ server, sys, ingest, storage }) {
+  // Read staleness off the server row, not off `storage`: a node can have a
+  // dead collector and still show no pools at all (Windows, plain VPS), and
+  // this row reports the ingest link itself, not the storage figures.
+  const staleAge = staleAgeOf(server);
+  const ingestState = !ingest ? (
+    "未连接"
+  ) : staleAge === false ? (
+    "已连接"
+  ) : (
+    <span className="stale-value" title="采集器不再上报，深度数据停留在这个时间点">
+      已断连 · {formatAge(staleAge)}
+    </span>
+  );
   const rows = [
     ["显示名", server.name],
     ["哪吒 Key", server.key],
@@ -806,12 +855,16 @@ function SettingsTab({ server, sys, ingest, storage }) {
     ["IP", (sys.ips || []).join(", ") || "—"],
     ["存储池数", String(storage.pools.length || 0)],
     ["物理盘数", String(ingest?.disks?.length || 0)],
-    ["深度采集", ingest ? "已连接" : "未连接"],
+    ["深度采集", ingestState],
     [
       "采集时间",
-      ingest?._received_at
-        ? new Date(ingest._received_at * 1000).toLocaleString("zh-CN")
-        : "—",
+      ingest?._received_at ? (
+        <span className={staleAge !== false ? "stale-value" : undefined}>
+          {new Date(ingest._received_at * 1000).toLocaleString("zh-CN")}
+        </span>
+      ) : (
+        "—"
+      ),
     ],
   ];
   return (
