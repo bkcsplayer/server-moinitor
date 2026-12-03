@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>容量大屏 · 高保真稿</title>
+<style>
+:root {
+  --bg: #0a0f1c; --panel: #111a2e; --panel-2: #16223c; --border: #223252;
+  --text: #e6edf7; --muted: #8ba0c0; --ok: #35d07f; --warn: #f5b83d; --crit: #f0564a;
+  --off: #5b6b85; --accent: #3da5f5; --radius: 12px;
+  --font: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --track: #0c1526;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100vh; }
+body {
+  background:
+    radial-gradient(1100px 500px at 80% -10%, #14305530 0%, transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, #10395530 0%, transparent 60%),
+    var(--bg);
+  color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.55;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.container { max-width: 1440px; margin: 0 auto; padding: 20px 24px 56px; }
+
+/* demo bar — mockup only */
+.demo-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted);
+  border: 1px dashed #3a4c70; border-radius: 10px; padding: 8px 12px; margin-bottom: 14px; }
+.demo-bar b { color: var(--warn); font-weight: 600; }
+.demo-bar button { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+.demo-bar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+/* header */
+.head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 6px 0 18px; }
+.back-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--muted); cursor: pointer; min-height: 40px; transition: border-color .2s, color .2s; }
+.back-btn:hover { border-color: var(--accent); color: var(--text); }
+.head h1 { margin: 0; font-size: 22px; letter-spacing: .3px; }
+.head h1 small { font-size: 13px; color: var(--muted); font-weight: 500; margin-left: 8px; }
+.spacer { flex: 1; }
+.fresh { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.dot { display: inline-block; vertical-align: middle; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.ok { background: var(--ok); box-shadow: 0 0 0 3px #35d07f22; }
+.dot.warn { background: var(--warn); box-shadow: 0 0 0 3px #f5b83d22; }
+.dot.crit { background: var(--crit); box-shadow: 0 0 0 3px #f0564a22; }
+.dot.off { background: var(--off); }
+
+/* verdict strip */
+.verdict { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.vcell { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vcell .k { font-size: 12px; color: var(--muted); }
+.vcell .v { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.vcell .v small { font-size: 13px; color: var(--muted); font-weight: 500; }
+.vcell .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vcell.is-warn { border-color: #5b4a22; }
+.vcell.is-warn .v { color: var(--warn); }
+.vcell.is-crit { border-color: #5a2a2a; }
+.vcell.is-crit .v { color: var(--crit); }
+
+/* grid & panels */
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+.span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; } .span-7 { grid-column: span 7; }
+.span-8 { grid-column: span 8; } .span-12 { grid-column: span 12; }
+.panel { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; min-width: 0; }
+.panel-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.panel-head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .2px; }
+.panel-head .q { font-size: 12px; color: var(--muted); }
+.panel-head .right { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); background: #0e1729; white-space: nowrap; }
+.tag.est { border-color: #3a4c70; color: #a9bde0; }
+.tag.ok { color: var(--ok); border-color: #1f5a3c; background: #0f2a1f; }
+.tag.warn { color: var(--warn); border-color: #5b4a22; background: #2a2210; }
+.tag.crit { color: var(--crit); border-color: #5a2a2a; background: #2a1414; }
+.tag.off { color: #9aa8bf; border-color: #2a3550; }
+
+/* headroom */
+.room { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+.res { display: flex; flex-direction: column; gap: 8px; }
+.res-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.res-name { font-size: 13px; color: var(--muted); }
+.res-free { font-size: 20px; font-weight: 700; }
+.res-free small { font-size: 12px; color: var(--muted); font-weight: 500; }
+.stack { display: flex; height: 12px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.stack span { display: block; height: 100%; transform-origin: left; animation: grow .7s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.seg-used { background: var(--accent); }
+.seg-cache { background: repeating-linear-gradient(135deg, #2b4f78 0 4px, #203c5e 4px 8px); }
+.seg-reserve { background: repeating-linear-gradient(135deg, #5b4a22 0 4px, #3c3218 4px 8px); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.estimate { margin-top: 16px; display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center;
+  border-top: 1px solid var(--border); padding-top: 14px; }
+.est-big { display: flex; align-items: baseline; gap: 6px; }
+.est-big .n { font-size: 44px; font-weight: 800; line-height: 1; color: var(--text); }
+.est-big .u { font-size: 13px; color: var(--muted); }
+.formula { font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+.formula code { font-family: var(--mono); color: #c9d6ea; background: #0c1526; border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+.formula .lim { color: var(--warn); }
+
+/* traffic */
+.traffic-main { display: flex; flex-direction: column; gap: 10px; }
+.big-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.big-line .n { font-size: 30px; font-weight: 800; }
+.big-line .of { color: var(--muted); font-size: 14px; }
+.quota-bar { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
+.quota-bar span { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: grow .7s cubic-bezier(.2,.7,.2,1) both; }
+.unconfigured { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--muted);
+  border: 1px dashed #3a4c70; border-radius: 10px; padding: 10px 12px; }
+.unconfigured svg { flex: none; color: var(--warn); margin-top: 2px; }
+.kv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.kv > div { background: #0e1729; border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
+.kv .k { font-size: 11.5px; color: var(--muted); }
+.kv .v { font-size: 16px; font-weight: 700; }
+.kv .v small { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.spark { width: 100%; height: 54px; display: block; }
+
+/* tables */
+.toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fchip { background: #0e1729; border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; color: var(--muted);
+  cursor: pointer; min-height: 32px; transition: border-color .2s, color .2s; }
+.fchip:hover { color: var(--text); }
+.fchip[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: #12263f; }
+.fchip .c { font-family: var(--mono); margin-left: 4px; color: var(--muted); }
+.table-wrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th { position: sticky; top: 0; background: #0f1830; color: var(--muted); font-weight: 600; font-size: 12px; text-align: left;
+  padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+thead th.sortable { cursor: pointer; user-select: none; }
+thead th.sortable:hover { color: var(--text); }
+thead th .arr { opacity: .5; margin-left: 3px; font-size: 10px; }
+thead th[aria-sort] .arr { opacity: 1; color: var(--accent); }
+tbody td { padding: 9px 12px; border-bottom: 1px solid #1a2744; vertical-align: middle; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr.row { cursor: pointer; transition: background .15s; }
+tbody tr.row:hover { background: #13203a; }
+tbody tr.row-warn { background: #f5b83d0d; box-shadow: inset 3px 0 0 var(--warn); }
+tbody tr.row-crit { background: #f0564a12; box-shadow: inset 3px 0 0 var(--crit); }
+td.r, th.r { text-align: right; }
+.pname { font-weight: 600; }
+.sub { font-size: 11.5px; color: var(--muted); }
+.domains { display: flex; flex-direction: column; gap: 1px; }
+.minibar { display: inline-block; width: 54px; height: 5px; border-radius: 3px; background: var(--track); vertical-align: middle; margin-left: 6px; overflow: hidden; }
+.minibar span { display: block; height: 100%; background: var(--accent); }
+.expand td { background: #0d1628; padding: 12px 16px 14px 40px; white-space: normal; }
+.expand-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; font-size: 12.5px; }
+.expand-grid h4 { margin: 0 0 6px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .3px; }
+.expand-grid ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.chev { display: inline-block; transition: transform .2s; color: var(--muted); margin-right: 6px; }
+tr[aria-expanded="true"] .chev { transform: rotate(90deg); }
+
+/* orphans */
+.orphans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.orphan { border: 1px dashed #3a4c70; border-radius: 10px; padding: 11px 13px; background: #0d1628; }
+.orphan h3 { margin: 0 0 8px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.orphan h3 .num { color: var(--warn); }
+.orphan ul { margin: 0; padding: 0; list-style: none; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.orphan li { display: flex; justify-content: space-between; gap: 10px; }
+.orphan .hint { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+
+/* addresses */
+.addr { display: flex; flex-direction: column; gap: 9px; }
+.addr-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; background: #0e1729; border: 1px solid var(--border);
+  border-radius: 10px; padding: 9px 12px; font-size: 13px; }
+.addr-row .k { color: var(--muted); font-size: 12px; }
+.addr-row .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ipnote { margin-top: 12px; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.6; padding: 11px 13px;
+  border-radius: 10px; background: #0f2a1f; border: 1px solid #1f5a3c; }
+.ipnote svg { flex: none; color: var(--ok); margin-top: 3px; }
+
+/* port block ledger */
+.blocks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.block { border-radius: 10px; border: 1px solid var(--border); background: #0e1729; padding: 10px 11px; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.block .range { font-family: var(--mono); font-weight: 700; font-size: 13.5px; }
+.block .who { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 17px; }
+.cells { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.cells i { display: block; height: 14px; border-radius: 3px; background: #16223c; }
+.cells i.u { background: var(--accent); }
+.cells i.r { background: repeating-linear-gradient(135deg, #3a4c70 0 3px, #22304c 3px 6px); }
+.block.is-used { border-color: #22476f; }
+.block.is-reserved { border-color: #3a4c70; border-style: dashed; }
+.block.is-free .range { color: var(--ok); }
+.block-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-top: 12px; }
+.block-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.resv-missing { margin-top: 12px; font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+
+/* footer note */
+.foot { margin-top: 18px; font-size: 12px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
+
+@media (max-width: 1180px) {
+  .verdict { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .span-4, .span-5, .span-7, .span-8 { grid-column: span 12; }
+  .blocks { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .container { padding: 14px 12px 40px; }
+  .verdict { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room { grid-template-columns: 1fr; }
+  .estimate { grid-template-columns: 1fr; }
+  .orphans, .expand-grid { grid-template-columns: 1fr; }
+  .blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .addr-row { grid-template-columns: 80px 1fr; }
+  .addr-row .tag { grid-column: 2; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="demo-bar" role="group" aria-label="稿件状态演示">
+    <b>稿件演示（成品没有这一条）</b>
+    <button type="button" data-demo="quota" aria-pressed="false">月流量额度：未配置 / 已配置</button>
+    <button type="button" data-demo="resv" aria-pressed="false">预留表：未配置 / 已配置</button>
+  </div>
+
+  <header class="head">
+    <button class="back-btn" type="button" aria-label="返回节点详情">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      返回详情
+    </button>
+    <h1>容量大屏 <small>cloud-node-01 · 3 vCPU / 8 GB / 240 GB</small></h1>
+    <div class="spacer"></div>
+    <span class="fresh"><span class="dot ok"></span>基础数据 <span class="num">23 秒前</span></span>
+    <span class="fresh"><span class="dot ok"></span>域名探测 <span class="num">3 分钟前</span></span>
+    <span class="fresh"><span class="dot ok"></span>目录/库大小 <span class="num">41 分钟前</span></span>
+  </header>
+
+  <!-- six questions, one-line answers -->
+  <section class="verdict" aria-label="一眼结论">
+    <div class="vcell"><span class="k">上了什么项目</span><span class="v num">18 <small>个项目</small></span><span class="s">另有 5 个孤儿待认领</span></div>
+    <div class="vcell"><span class="k">在不在跑</span><span class="v num">17<small>/18 在跑</small></span><span class="s">1 个全部容器已停</span></div>
+    <div class="vcell is-warn"><span class="k">健不健康</span><span class="v num">14<small>/18 健康</small></span><span class="s">1 探测失败 · 1 个 5xx · 1 证书 ≤14 天</span></div>
+    <div class="vcell"><span class="k">还剩多少位置</span><span class="v num">≈ 6 <small>个同量级项目</small></span><span class="s">卡在内存 · 估算</span></div>
+    <div class="vcell"><span class="k">本月流量</span><span class="v num">412 <small>GB</small></span><span class="s" data-quota-short>未配置额度</span></div>
+    <div class="vcell is-crit"><span class="k">端口</span><span class="v num">52 <small>个监听</small></span><span class="s">1 个非常规端口公网可达</span></div>
+  </section>
+
+  <div class="grid">
+
+    <!-- headroom -->
+    <section class="panel span-8" aria-labelledby="h-room">
+      <div class="panel-head">
+        <h2 id="h-room">资源余量</h2><span class="q">各吃多少、还剩多少</span>
+        <div class="right"><span class="tag">内存按应用实占计，页缓存不算已用</span></div>
+      </div>
+      <div class="room">
+        <div class="res">
+          <div class="res-top"><span class="res-name">CPU（3 vCPU）</span><span class="res-free num">2.4 <small>核空闲</small></span></div>
+          <div class="stack" role="img" aria-label="CPU 已用 0.6 核，峰值 1.4 核"><span class="seg-used" style="width:20%"></span></div>
+          <div class="legend"><span><i style="background:var(--accent)"></i>当前 0.6 核</span><span>load <span class="num">0.52 / 0.48 / 0.44</span></span><span>24h 峰值 <span class="num">1.4</span></span></div>
+        </div>
+        <div class="res">
+          <div class="res-top"><span class="res-name">内存（7.7 GiB）</span><span class="res-free num">4.9 <small>GiB 可放</small></span></div>
+          <div class="stack" role="img" aria-label="内存 应用实占 1.8，页缓存 3.9，安全保留 1.0"><span class="seg-used" style="width:23%"></span><span class="seg-cache" style="width:50%"></span><span class="seg-reserve" style="width:13%"></span></div>
+          <div class="legend"><span><i style="background:var(--accent)"></i>应用实占 1.8</span><span><i class="seg-cache"></i>页缓存 3.9（可回收）</span><span><i class="seg-reserve"></i>安全保留 1.0</span></div>
+        </div>
+        <div class="res">
+          <div class="res-top"><span class="res-name">磁盘（240 GB）</span><span class="res-free num">139 <small>GB 空闲</small></span></div>
+          <div class="stack" role="img" aria-label="磁盘已用 101 GB，44%"><span class="seg-used" style="width:44%"></span></div>
+          <div class="legend"><span><i style="background:var(--accent)"></i>已用 101 GB · 44%</span><span>项目占 63 GB · 系统/镜像 38 GB</span></div>
+        </div>
+      </div>
+      <div class="estimate">
+        <div class="est-big"><span class="n num">≈ 6</span><span class="u">个同量级项目<br><span class="tag est">估算</span></span></div>
+        <div class="formula">
+          算法：<code>N = min(内存余量 ÷ 中位内存, CPU 余量 ÷ 中位 CPU, 磁盘余量 ÷ 中位磁盘)</code><br>
+          内存余量 = 总量 7.7 − 应用实占 1.8 − 安全保留 1.0 = <b class="num">4.9 GiB</b>；中位项目内存 <b class="num">0.78 GiB</b> → <span class="lim num">6.2（最紧）</span><br>
+          CPU 余量 2.4 核 ÷ 中位 0.05 核 → <span class="num">48</span>　磁盘余量 139 GB ÷ 中位 1.9 GB → <span class="num">73</span><br>
+          中位数取自当前 18 个项目；新项目若明显更大，按比例折算。
+        </div>
+      </div>
+    </section>
+
+    <!-- traffic -->
+    <section class="panel span-4" aria-labelledby="h-traffic">
+      <div class="panel-head">
+        <h2 id="h-traffic">流量与带宽</h2><span class="q">自然月累计</span>
+        <div class="right"><span class="tag">自 11-30 起统计</span></div>
+      </div>
+      <div class="traffic-main">
+        <div class="big-line"><span class="n num">412 GB</span><span class="of" data-quota-of>本月已用（进 + 出）</span></div>
+        <div data-quota-unset class="unconfigured">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>
+          <span><b style="color:var(--text)">未配置额度</b> —— 套餐月流量和带宽上限由所有者在生产 env 填写；填之前不显示百分比。</span>
+        </div>
+        <div data-quota-set hidden>
+          <div class="quota-bar" role="img" aria-label="已用 412 GB，额度 5000 GB，8.2%"><span style="width:8.2%"></span></div>
+          <div class="legend" style="margin-top:6px"><span><span class="num">8.2%</span> 已用</span><span>按当前速度月底约 <span class="num">1.3 TB</span></span></div>
+        </div>
+        <svg class="spark" viewBox="0 0 300 54" preserveAspectRatio="none" role="img" aria-label="最近一小时进出速率">
+          <polyline fill="none" stroke="#3da5f5" stroke-width="1.6" points="0,40 15,38 30,41 45,30 60,36 75,33 90,22 105,35 120,37 135,31 150,28 165,34 180,18 195,30 210,36 225,32 240,26 255,35 270,30 285,24 300,29"/>
+          <polyline fill="none" stroke="#35d07f" stroke-width="1.6" opacity=".85" points="0,47 15,46 30,48 45,44 60,46 75,45 90,40 105,46 120,47 135,44 150,43 165,46 180,38 195,44 210,47 225,45 240,42 255,46 270,44 285,41 300,43"/>
+        </svg>
+        <div class="kv">
+          <div><div class="k">实时 出 / 进</div><div class="v num">2.1 <small>/ 0.6 Mbps</small></div></div>
+          <div><div class="k">24h 峰值</div><div class="v num">38 <small>Mbps</small></div></div>
+          <div><div class="k">带宽上限</div><div class="v" data-bw>未配置</div></div>
+          <div><div class="k">今日</div><div class="v num">14.6 <small>GB</small></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- projects -->
+    <section class="panel span-12" aria-labelledby="h-proj">
+      <div class="panel-head">
+        <h2 id="h-proj">项目</h2><span class="q">上了什么 · 在不在跑 · 健不健康 · 各吃多少 · 默认问题优先，点列头排序</span>
+        <div class="right toolbar" role="group" aria-label="筛选项目">
+          <button class="fchip" type="button" data-filter="all" aria-pressed="true">全部<span class="c">18</span></button>
+          <button class="fchip" type="button" data-filter="bad" aria-pressed="false">有问题<span class="c">4</span></button>
+          <button class="fchip" type="button" data-filter="cert" aria-pressed="false">证书 ≤14 天<span class="c">1</span></button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="proj">
+          <thead><tr>
+            <th scope="col">项目</th>
+            <th scope="col">域名</th>
+            <th scope="col">运行</th>
+            <th scope="col">HTTP</th>
+            <th scope="col" class="r sortable" data-sort="ms">响应<span class="arr">↕</span></th>
+            <th scope="col" class="r sortable" data-sort="cert">证书剩余<span class="arr">↕</span></th>
+            <th scope="col" class="r sortable" data-sort="cpu">CPU<span class="arr">↕</span></th>
+            <th scope="col" class="r sortable" data-sort="mem">内存<span class="arr">↕</span></th>
+            <th scope="col" class="r sortable" data-sort="disk">磁盘<span class="arr">↕</span></th>
+            <th scope="col" class="r sortable" data-sort="db">库<span class="arr">↕</span></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="orphans" aria-label="孤儿">
+        <div class="orphan">
+          <h3>没有域名的容器 / 进程 <span class="num">3</span></h3>
+          <ul>
+            <li><span>mock-scratch-worker</span><span class="muted num">运行 41 天 · 120 MB</span></li>
+            <li><span>mock-old-api（PM2）</span><span class="muted num">online · 88 MB</span></li>
+            <li><span>mock-tmp-builder</span><span class="muted">已退出</span></li>
+          </ul>
+        </div>
+        <div class="orphan">
+          <h3>没有后端的域名 <span class="num">2</span></h3>
+          <ul>
+            <li><span>legacy.example.com</span><span class="muted">反代 → :5822 无人监听</span></li>
+            <li><span>old-shop.example.com</span><span class="muted">反代 → :9100 无人监听</span></li>
+          </ul>
+        </div>
+        <div class="orphan">
+          <h3>配置残留 <span class="num">7</span></h3>
+          <ul>
+            <li><span>nginx <span class="num">.bak</span> 配置</span><span class="muted num">7 份</span></li>
+          </ul>
+          <div class="hint">只列出、不改动——清不清理由所有者拍板。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- addresses -->
+    <section class="panel span-4" aria-labelledby="h-ip">
+      <div class="panel-head"><h2 id="h-ip">IP 地址</h2><span class="q">用了多少</span></div>
+      <div class="addr">
+        <div class="addr-row"><span class="k">公网 IPv4</span><span class="v num">203.0.113.10</span><span class="tag ok">1 / 1 · 共享</span></div>
+        <div class="addr-row"><span class="k">公网 IPv6</span><span class="v num">2001:db8:42::/64</span><span class="tag">1 段</span></div>
+        <div class="addr-row"><span class="k">Tailscale</span><span class="v num">100.64.0.10</span><span class="tag">内网</span></div>
+      </div>
+      <div class="ipnote">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+        <span><b>IP 不是瓶颈。</b>全部 <span class="num">21</span> 个网站经 SNI 共用这一个 IPv4，再加站点不需要新 IP。</span>
+      </div>
+    </section>
+
+    <!-- port block ledger -->
+    <section class="panel span-8" aria-labelledby="h-blocks">
+      <div class="panel-head">
+        <h2 id="h-blocks">58XX 端口块账本</h2><span class="q">每块 10 个端口，一个项目一块</span>
+        <div class="right"><span class="tag" data-resv-tag>占用 6 · 空闲 4</span></div>
+      </div>
+      <div class="blocks" id="blocks"></div>
+      <div class="block-legend">
+        <span><i style="background:var(--accent)"></i>正在监听</span>
+        <span data-resv-only hidden><i style="background:repeating-linear-gradient(135deg,#3a4c70 0 3px,#22304c 3px 6px)"></i>已预留未启用</span>
+        <span><i style="background:#16223c"></i>空闲</span>
+      </div>
+      <div class="resv-missing" data-resv-missing>
+        <span class="dot off"></span>预留表未配置 —— 只按实时监听区分"占用 / 空闲"；已预留但没启用的块会显示成空闲。
+      </div>
+    </section>
+
+    <!-- ports -->
+    <section class="panel span-12" aria-labelledby="h-ports">
+      <div class="panel-head">
+        <h2 id="h-ports">监听端口</h2><span class="q">绑在哪 ≠ 公网能不能进，分开看</span>
+        <div class="right toolbar" role="group" aria-label="筛选端口">
+          <button class="fchip" type="button" data-pfilter="all" aria-pressed="true">全部<span class="c">52</span></button>
+          <button class="fchip" type="button" data-pfilter="any" aria-pressed="false">全部网卡<span class="c">12</span></button>
+          <button class="fchip" type="button" data-pfilter="public" aria-pressed="false">公网可达<span class="c">4</span></button>
+          <button class="fchip" type="button" data-pfilter="flag" aria-pressed="false">需留意<span class="c">10</span></button>
+        </div>
+      </div>
+      <div class="legend" style="margin-bottom:2px">
+        <span><i style="background:var(--warn)"></i>黄：绑全部网卡，但防火墙没放行公网（靠防火墙挡着）</span>
+        <span><i style="background:var(--crit)"></i>红：公网可达，且不是 22 / 80 / 443</span>
+      </div>
+      <div class="table-wrap">
+        <table id="ports">
+          <thead><tr>
+            <th scope="col" class="r">端口</th>
+            <th scope="col">协议</th>
+            <th scope="col">绑定范围</th>
+            <th scope="col">公网 IPv4</th>
+            <th scope="col">公网 IPv6</th>
+            <th scope="col">归属</th>
+            <th scope="col">所属项目</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="foot">
+    <span>只读页面：只显示、不改动任何项目 / 防火墙 / nginx。</span>
+    <span>防火墙结论来自本机规则推断（ufw + 端口封锁规则），上线时用外部真实连接抽检核对。</span>
+  </div>
+</div>
+
+<script>
+// ---- mockup data (placeholders only) ----
+const P = [
+  { n:'mock-crm', d:['crm.example.com'], run:'3/3', rs:0, http:200, ms:84, cert:61, cpu:.04, mem:910, disk:2.4, db:'1.2 GB', st:'ok',
+    parts:{c:['mock-crm-web','mock-crm-api','mock-crm-worker'], p:['127.0.0.1:5861','127.0.0.1:5860'], db:['pg · crm_prod 1.2 GB']} },
+  { n:'mock-tracker', d:['track.example.com'], run:'3/3', rs:0, http:200, ms:120, cert:77, cpu:.11, mem:1450, disk:6.8, db:'640 MB', st:'ok',
+    parts:{c:['mock-tracker-api','mock-tracker-web','mock-tracker-sync'], p:['127.0.0.1:5800','127.0.0.1:5804'], db:['pg · tracker 640 MB']} },
+  { n:'mock-portal', d:['portal.example.com','app.example.com'], run:'2/2', rs:3, http:200, ms:310, cert:9, cpu:.06, mem:780, disk:1.9, db:'210 MB', st:'warn',
+    parts:{c:['mock-portal-web','mock-portal-api'], p:['127.0.0.1:5812'], db:['mysql · portal 210 MB']} },
+  { n:'mock-shop', d:['shop.example.com'], run:'2/2', rs:0, http:502, ms:41, cert:44, cpu:.01, mem:430, disk:0.9, db:'88 MB', st:'crit',
+    parts:{c:['mock-shop-web','mock-shop-api'], p:['127.0.0.1:5832'], db:['mysql · shop 88 MB']} },
+  { n:'mock-blog', d:['blog.example.com'], run:'PM2 online', rs:1, http:200, ms:56, cert:61, cpu:.02, mem:260, disk:0.4, db:'—', st:'ok',
+    parts:{c:['PM2 · mock-blog'], p:['0.0.0.0:5830'], db:[]} },
+  { n:'mock-relay', d:['relay.example.com'], run:'1/1', rs:0, http:null, ms:null, cert:58, cpu:.03, mem:350, disk:1.1, db:'—', st:'crit', fail:'探测失败：连接超时 5 s',
+    parts:{c:['mock-relay'], p:['127.0.0.1:5801'], db:[]} },
+  { n:'mock-docs', d:['docs.example.com'], run:'静态站', rs:0, http:200, ms:22, cert:61, cpu:0, mem:0, disk:0.3, db:'—', st:'ok',
+    parts:{c:['（nginx 直出目录）'], p:[], db:[]} },
+  { n:'mock-retired', d:['retired.example.com'], run:'0/2 已停', rs:0, http:503, ms:12, cert:30, cpu:0, mem:0, disk:3.2, db:'1.9 GB', st:'off',
+    parts:{c:['mock-retired-web（已退出）','mock-retired-api（已退出）'], p:[], db:['pg · retired 1.9 GB']} },
+];
+for (let i = 1; i <= 10; i++) P.push({ n:`mock-app-${String(i).padStart(2,'0')}`, d:[`app${i}.example.com`], run:`${1+i%3}/${1+i%3}`, rs:0, http:200,
+  ms:40+i*13, cert:30+i*5, cpu:+(0.01*i%0.09).toFixed(2), mem:300+i*97, disk:+(0.6+i*0.4).toFixed(1), db: i%2 ? `${50*i} MB` : '—', st:'ok',
+  parts:{c:[`mock-app-${i}`], p:[`127.0.0.1:58${70+i}`], db:[]} });
+
+const fmtMem = m => m ? (m >= 1024 ? (m/1024).toFixed(2)+' GB' : m+' MB') : '—';
+const dbBytes = s => s === '—' ? -1 : parseFloat(s) * (s.includes('GB') ? 1024 : 1);
+const maxMem = Math.max(...P.map(p => p.mem));
+
+function statusCell(p) {
+  const cls = { ok:'ok', warn:'warn', crit:'crit', off:'off' }[p.st];
+  const label = { ok:'健康', warn:'需留意', crit:'异常', off:'已停' }[p.st];
+  return `<span class="dot ${cls}" role="img" aria-label="${label}"></span>`;
+}
+function httpCell(p) {
+  if (p.fail) return `<span class="tag crit">${p.fail}</span>`;
+  const t = p.http < 400 ? 'ok' : (p.http < 500 ? 'warn' : 'crit');
+  return `<span class="tag ${t} num">${p.http}</span>`;
+}
+function certCell(d) {
+  const t = d <= 14 ? 'crit' : d <= 30 ? 'warn' : '';
+  return `<span class="num" style="${t ? `color:var(--${t})` : ''}">${d} 天</span>`;
+}
+
+let sortKey = 'status', sortDir = 1, filter = 'all';
+const SEV = { crit:0, warn:1, off:2, ok:3 };
+function renderProjects() {
+  const val = p => sortKey === 'status' ? SEV[p.st] * 1e6 - p.mem : ({ ms:p.ms ?? 1e9, cert:p.cert, cpu:p.cpu, mem:p.mem, disk:p.disk, db:dbBytes(p.db) })[sortKey];
+  const rows = P.filter(p => filter === 'all' || (filter === 'bad' ? p.st !== 'ok' : p.cert <= 14))
+    .sort((a, b) => (val(a) - val(b)) * sortDir);
+  const tb = document.querySelector('#proj tbody');
+  tb.innerHTML = rows.map((p, i) => `
+    <tr class="row ${p.st === 'crit' ? 'row-crit' : p.st === 'warn' ? 'row-warn' : ''}" tabindex="0" aria-expanded="false" data-i="${i}">
+      <td><span class="chev">›</span>${statusCell(p)} <span class="pname">${p.n}</span></td>
+      <td><div class="domains">${p.d.map(x => `<span>${x}</span>`).join('')}</div></td>
+      <td>${p.run}${p.rs ? ` <span class="sub">· 重启 ${p.rs}</span>` : ''}</td>
+      <td>${httpCell(p)}</td>
+      <td class="r num">${p.ms != null ? p.ms + ' ms' : '—'}</td>
+      <td class="r">${certCell(p.cert)}</td>
+      <td class="r num">${p.cpu ? p.cpu.toFixed(2) : '—'}</td>
+      <td class="r num">${fmtMem(p.mem)}<span class="minibar"><span style="width:${(p.mem / maxMem * 100).toFixed(0)}%"></span></span></td>
+      <td class="r num">${p.disk} GB</td>
+      <td class="r num">${p.db}</td>
+    </tr>
+    <tr class="expand" hidden><td colspan="10"><div class="expand-grid">
+      <div><h4>容器 / 进程</h4><ul>${p.parts.c.map(x => `<li>${x}</li>`).join('')}</ul></div>
+      <div><h4>监听端口</h4><ul>${p.parts.p.length ? p.parts.p.map(x => `<li class="num">${x}</li>`).join('') : '<li class="muted">无</li>'}</ul></div>
+      <div><h4>共享库</h4><ul>${p.parts.db.length ? p.parts.db.map(x => `<li>${x}</li>`).join('') : '<li class="muted">不用共享库</li>'}</ul></div>
+    </div></td></tr>`).join('');
+  tb.querySelectorAll('tr.row').forEach(tr => {
+    const toggle = () => { const open = tr.getAttribute('aria-expanded') === 'true';
+      tr.setAttribute('aria-expanded', String(!open)); tr.nextElementSibling.hidden = open; };
+    tr.addEventListener('click', toggle);
+    tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  });
+}
+document.querySelectorAll('#proj th.sortable').forEach(th => th.addEventListener('click', () => {
+  const k = th.dataset.sort; sortDir = sortKey === k ? -sortDir : -1; sortKey = k;
+  document.querySelectorAll('#proj th.sortable').forEach(x => { x.removeAttribute('aria-sort'); x.querySelector('.arr').textContent = '↕'; });
+  th.setAttribute('aria-sort', sortDir < 0 ? 'descending' : 'ascending'); th.querySelector('.arr').textContent = sortDir < 0 ? '↓' : '↑';
+  renderProjects();
+}));
+document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
+  filter = b.dataset.filter;
+  document.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  renderProjects();
+}));
+renderProjects();
+
+// ---- ports ----
+const SCOPE = { lo:'本机', ts:'Tailscale', any:'全部网卡' };
+const PORTS = [
+  [22,'tcp','any','open','open','sshd','—'],
+  [80,'tcp','any','open','open','nginx','（全部网站）'],
+  [443,'tcp','any','open','open','nginx','（全部网站）'],
+  [6380,'tcp','any','open','blocked','容器 mock-cache-1','mock-portal'],
+  [5830,'tcp','any','blocked','unknown','PM2 mock-blog','mock-blog'],
+  [5841,'tcp','any','blocked','unknown','容器 mock-worker-backend','mock-app-04'],
+  [5850,'tcp','any','blocked','blocked','monitor-dashboard','本大屏'],
+  [8888,'tcp','any','blocked','unknown','面板进程','—'],
+  [3000,'tcp','any','blocked','unknown','容器 mock-scratch-worker','（孤儿）'],
+  [9000,'tcp','any','blocked','unknown','容器 mock-app-07','mock-app-07'],
+  [8080,'tcp','any','blocked','unknown','容器 mock-app-02','mock-app-02'],
+  [7001,'tcp','any','blocked','unknown','PM2 mock-old-api','（孤儿）'],
+  [8008,'tcp','ts','—','—','容器 nezha-dashboard','—'],
+  [5880,'tcp','ts','—','—','mock-exec-svc','—'],
+  [5432,'tcp','lo','—','—','容器 共享 pg','（共享）'],
+  [3306,'tcp','lo','—','—','容器 共享 mysql','（共享）'],
+  [6379,'tcp','lo','—','—','容器 共享 redis','（共享）'],
+  [5800,'tcp','lo','—','—','容器 mock-tracker-api','mock-tracker'],
+  [5801,'tcp','lo','—','—','容器 mock-relay','mock-relay'],
+  [5804,'tcp','lo','—','—','容器 mock-tracker-web','mock-tracker'],
+  [5860,'tcp','lo','—','—','容器 mock-crm-api','mock-crm'],
+  [5861,'tcp','lo','—','—','容器 mock-crm-web','mock-crm'],
+  [5812,'tcp','lo','—','—','容器 mock-portal-api','mock-portal'],
+  [5832,'tcp','lo','—','—','容器 mock-shop-api','mock-shop'],
+  [53,'udp','lo','—','—','systemd-resolved','—'],
+];
+const REACH = {
+  open: '<span class="tag crit">放行</span>',
+  blocked: '<span class="tag ok">挡住</span>',
+  unknown: '<span class="tag off">未核实</span>',
+  '—': '<span class="muted">—</span>',
+};
+const COMMON = new Set([22, 80, 443]);
+let pfilter = 'all';
+function portClass(r) {
+  const [port, , scope, v4, v6] = r;
+  if ((v4 === 'open' || v6 === 'open') && !COMMON.has(port)) return 'row-crit';
+  if (scope === 'any' && v4 !== 'open') return 'row-warn';
+  return '';
+}
+function renderPorts() {
+  const rows = PORTS.filter(r => pfilter === 'all' || (pfilter === 'any' ? r[2] === 'any'
+    : pfilter === 'public' ? (r[3] === 'open' || r[4] === 'open') : portClass(r) !== ''))
+    .sort((a, b) => ({ 'row-crit':0, 'row-warn':1, '':2 })[portClass(a)] - ({ 'row-crit':0, 'row-warn':1, '':2 })[portClass(b)] || a[0] - b[0]);
+  document.querySelector('#ports tbody').innerHTML = rows.map(r => {
+    const open = r[3] === 'open' || r[4] === 'open';
+    const reach = (v, common) => v === 'open' && common ? '<span class="tag ok">放行</span>' : REACH[v];
+    return `<tr class="${portClass(r)}">
+      <td class="r num"><b>${r[0]}</b></td><td class="muted">${r[1]}</td>
+      <td>${r[2] === 'any' ? `<span class="tag ${portClass(r) ? 'warn' : ''}">全部网卡</span>` : `<span class="tag">${SCOPE[r[2]]}</span>`}</td>
+      <td>${reach(r[3], COMMON.has(r[0]))}</td><td>${reach(r[4], COMMON.has(r[0]))}</td>
+      <td>${r[5]}</td><td class="muted">${r[6]}</td></tr>`;
+  }).join('');
+}
+document.querySelectorAll('[data-pfilter]').forEach(b => b.addEventListener('click', () => {
+  pfilter = b.dataset.pfilter;
+  document.querySelectorAll('[data-pfilter]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  renderPorts();
+}));
+renderPorts();
+
+// ---- port blocks ----
+const BLOCKS = [
+  { s:5800, used:[0,1,4], who:'mock-tracker · mock-relay' },
+  { s:5810, used:[2], who:'mock-portal' },
+  { s:5820, used:[], who:'', resv:'mock-lab（预留）', rcells:[0,1,2] },
+  { s:5830, used:[0,2], who:'mock-blog · mock-shop' },
+  { s:5840, used:[1], who:'mock-app-04' },
+  { s:5850, used:[0], who:'本大屏' },
+  { s:5860, used:[0,1], who:'mock-crm' },
+  { s:5870, used:[1,2,3,4,5,6,7,8,9], who:'mock-app-01…10' },
+  { s:5880, used:[0], who:'mock-exec-svc' },
+  { s:5890, used:[], who:'' },
+];
+let resvOn = false;
+function renderBlocks() {
+  let used = 0, resv = 0, free = 0;
+  document.getElementById('blocks').innerHTML = BLOCKS.map(b => {
+    const isUsed = b.used.length > 0, isResv = !isUsed && resvOn && b.resv;
+    if (isUsed) used++; else if (isResv) resv++; else free++;
+    const cells = Array.from({ length: 10 }, (_, i) => `<i class="${b.used.includes(i) ? 'u' : isResv && b.rcells.includes(i) ? 'r' : ''}"></i>`).join('');
+    const state = isUsed ? 'is-used' : isResv ? 'is-reserved' : 'is-free';
+    const who = isUsed ? b.who : isResv ? b.resv : '空闲';
+    return `<div class="block ${state}" aria-label="${b.s}-${b.s + 9}：${who}">
+      <span class="range">${b.s}–${String(b.s + 9).slice(2)}</span>
+      <div class="cells" aria-hidden="true">${cells}</div>
+      <span class="who" title="${who}">${who}${isUsed ? ` · <span class="num">${b.used.length}</span>/10` : ''}</span></div>`;
+  }).join('');
+  document.querySelector('[data-resv-tag]').textContent = resvOn ? `占用 ${used} · 预留 ${resv} · 空闲 ${free}` : `占用 ${used} · 空闲 ${free}`;
+  document.querySelector('[data-resv-missing]').hidden = resvOn;
+  document.querySelector('[data-resv-only]').hidden = !resvOn;
+}
+renderBlocks();
+
+// ---- demo toggles ----
+let quotaOn = false;
+function renderQuota() {
+  document.querySelector('[data-quota-unset]').hidden = quotaOn;
+  document.querySelector('[data-quota-set]').hidden = !quotaOn;
+  document.querySelector('[data-quota-of]').textContent = quotaOn ? '/ 5 TB 额度' : '本月已用（进 + 出）';
+  document.querySelector('[data-quota-short]').textContent = quotaOn ? '额度 5 TB · 已用 8.2%' : '未配置额度';
+  document.querySelector('[data-bw]').innerHTML = quotaOn ? '<span class="num">1</span> <small>Gbps</small>' : '未配置';
+}
+document.querySelector('[data-demo="quota"]').addEventListener('click', e => {
+  quotaOn = !quotaOn; e.currentTarget.setAttribute('aria-pressed', String(quotaOn)); renderQuota(); });
+document.querySelector('[data-demo="resv"]').addEventListener('click', e => {
+  resvOn = !resvOn; e.currentTarget.setAttribute('aria-pressed', String(resvOn)); renderBlocks(); });
+</script>
+</body>
+</html>

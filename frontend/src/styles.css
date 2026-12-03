@@ -877,3 +877,9 @@ table.data tr:last-child td { border-bottom: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- capacity page entry points ---------- */
+.card-wrap { display: flex; flex-direction: column; gap: 6px; }
+.cap-entry { align-self: flex-start; display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border-radius: 999px; background: #14233c; border: 1px solid var(--border); color: var(--muted); font-size: 12px; text-decoration: none; }
+.cap-entry:hover { border-color: var(--accent); color: var(--text); }
+.cap-entry:focus-visible, .pad-status-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

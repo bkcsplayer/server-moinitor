@@ -615,6 +615,20 @@ def maybe_apply_patches() -> None:
             pass
 
 
+def can_sudo() -> bool:
+    """Privileged actions are only possible as root or with passwordless sudo."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return True                      # root node: no extra cost, same behavior as today
+    try:
+        return subprocess.run(["sudo", "-n", "true"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+def capabilities_for(privileged: bool, has_apt: bool) -> dict:
+    return {"reboot": privileged, "shutdown": privileged,
+            "system_update": privileged and has_apt, "runtime_update": privileged}
+
+
 def main() -> int:
     url = os.environ.get("MONITOR_URL", "").strip()
     token = os.environ.get("MONITOR_TOKEN", "").strip()
@@ -645,12 +659,7 @@ def main() -> int:
             "total_bytes": sum(p["total_bytes"] for p in pools),
             "used_bytes": sum(p["used_bytes"] for p in pools),
         },
-        "capabilities": {
-            "reboot": True,
-            "shutdown": True,
-            "system_update": bool(shutil.which("apt-get")),
-            "runtime_update": True,
-        },
+        "capabilities": capabilities_for(can_sudo(), bool(shutil.which("apt-get"))),
     }
     try:
         body = http_json(url, token, payload)

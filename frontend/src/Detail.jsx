@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   fetchDetail,
   fetchHistory,
@@ -29,6 +29,7 @@ import {
   serviceIcon,
   tabIcon,
 } from "./icons";
+import { deviceImage, onDeviceImageError } from "./deviceImage";
 
 const COLORS = {
   ok: "#35d07f",
@@ -45,30 +46,6 @@ function healthScore(server) {
   score -= Math.max(server.disk_pct - 80, 0) * 1.2;
   if (server.temp) score -= Math.max(server.temp - 65, 0) * 0.8;
   return Math.max(Math.round(score), 5);
-}
-
-function deviceImage(server) {
-  const key = server.key || "";
-  // Real-device photos (most specific keys first).
-  if (key.includes("m910q")) return "/devices/device-m910q.jpg";
-  if (key.includes("cm5")) return "/devices/device-cm5.jpg";
-  if (key.includes("n305")) return "/devices/device-n305.jpg";
-  if (key.includes("j4125") || key.includes("azw")) return "/devices/device-j4125.jpg";
-  // B550 PVE stack: the dockerhost VM looks like the 3090 tower, the PVE host like a cloud server.
-  if (key.includes("dockerhost")) return "/devices/device-windows.png";
-  if (key.includes("b550")) return "/devices/device-cloud.png";
-  if (key.includes("syno") || key.includes("nas")) return "/devices/device-nas.png";
-  if (key.includes("win") || key.includes("3090")) return "/devices/device-windows.png";
-  if (key.includes("orin") || key.includes("jetson") || key.includes("nvidia")) {
-    return "/devices/device-jetson.png";
-  }
-  if (key.includes("rpi") || key.includes("pi")) {
-    return "/devices/device-pi.png";
-  }
-  if (key.startsWith("vps-") || server.group === "cloud") {
-    return "/devices/device-cloud.png";
-  }
-  return "/devices/device-minipc.png";
 }
 
 function formatClockUptime(seconds) {
@@ -275,6 +252,7 @@ export default function Detail() {
               </div>
               <div className="pad-clock">{clock}</div>
               <div className="pad-status-icons">
+                {server.has_capacity && <Link className="pad-status-chip" to={"/capacity/" + server.id}>容量大屏</Link>}
                 <span className="pad-status-chip" title={server.online ? "在线" : "离线"}>
                   {server.online ? <IconLan /> : <IconWifi />}
                   <em>{server.online ? "LAN" : "OFF"}</em>
@@ -326,6 +304,7 @@ export default function Detail() {
                 containers={containers}
                 services={services}
                 runtimes={ingest?.runtimes || []}
+                capabilities={ingest?.capabilities || {}}
                 cpuHistory={cpuHistory}
                 onActionQueued={() =>
                   fetchDetail(serverId).then(setDetail).catch(() => {})
@@ -390,7 +369,12 @@ function CockpitBody({
     <div className="pad-body">
       <aside className="pad-left">
         <div className="device-hero compact">
-          <img src={deviceImage(server)} alt="" className="device-img" />
+          <img
+            src={deviceImage(server)}
+            alt=""
+            className="device-img"
+            onError={onDeviceImageError}
+          />
         </div>
         <Chart
           option={gaugeOption(score, scoreColor, healthText(server.health))}
@@ -457,6 +441,7 @@ function CockpitBody({
           runtimes={runtimes}
           online={server.online}
           onQueued={onActionQueued}
+          canUpdate={capabilities.runtime_update !== false}
           compact
         />
       </section>
@@ -690,6 +675,7 @@ function ComputeTab({
   services,
   runtimes,
   cpuHistory,
+  capabilities = {},
   onActionQueued,
 }) {
   return (
@@ -732,6 +718,7 @@ function ComputeTab({
         runtimes={runtimes || []}
         online={server.online}
         onQueued={onActionQueued}
+        canUpdate={capabilities.runtime_update !== false}
       />
       {gpu && (
         <div className="pad-card">
@@ -919,6 +906,7 @@ function ActionPanel({
 
   const last = recentActions?.[0];
   const canUpdate = capabilities.system_update !== false;
+  const canReboot = capabilities.reboot !== false;
 
   return (
     <div className="action-panel">
@@ -927,8 +915,9 @@ function ActionPanel({
         <button
           type="button"
           className="action-btn reboot"
-          disabled={!!busy || !server.online}
+          disabled={!!busy || !server.online || !canReboot}
           onClick={() => run("reboot", "重启")}
+          title={canReboot ? "重启节点（约 1 分钟内执行）" : "此节点不支持远程重启"}
         >
           {busy === "reboot" ? "排队中…" : "Reboot"}
         </button>
@@ -956,7 +945,7 @@ function ActionPanel({
   );
 }
 
-function RuntimePanel({ serverId, runtimes, online, onQueued, compact }) {
+function RuntimePanel({ serverId, runtimes, online, onQueued, compact, canUpdate = true }) {
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState("");
 
@@ -996,7 +985,8 @@ function RuntimePanel({ serverId, runtimes, online, onQueued, compact }) {
               <button
                 type="button"
                 className="runtime-update"
-                disabled={!!busy || !online}
+                disabled={!!busy || !online || !canUpdate}
+                title={canUpdate ? undefined : "此节点不支持远程更新"}
                 onClick={() => updateOne(rt)}
               >
                 {busy === rt.id ? "…" : "更新"}

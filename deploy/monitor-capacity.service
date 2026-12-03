@@ -1,0 +1,20 @@
+[Unit]
+Description=Monitor Dashboard capacity collector (read-only, one-shot push)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/monitor-collect/env
+EnvironmentFile=-/etc/monitor-collect/capacity.env
+ExecStart=/usr/bin/python3 /opt/monitor-collect/collect-capacity.py
+StateDirectory=monitor-collect
+StateDirectoryMode=0700
+TimeoutStartSec=900
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+# Read-only by construction: the filesystem is read-only for this unit; only the state directory is writable.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true

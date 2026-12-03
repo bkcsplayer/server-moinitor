@@ -35,3 +35,11 @@ Thumbs.db
 # Python venv
 .venv/
 venv/
+
+# Pipeline run artifacts
+.build/
+
+# Vendor product photos (Gigabyte/Apple) — local + prod dist only, never in the public repo
+frontend/public/devices/device-ai-top-atom.jpg
+frontend/public/devices/device-mac-studio.jpg
+CLAUDE.md

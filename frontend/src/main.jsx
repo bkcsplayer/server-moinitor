@@ -4,6 +4,8 @@ import { createHashRouter, Outlet, RouterProvider, useLocation } from "react-rou
 import Overview from "./Overview";
 import Detail from "./Detail";
 import "./styles.css";
+// After styles.css so the scoped capacity.css wins ties with global rules.
+import Capacity from "./Capacity";
 
 function Shell() {
   const location = useLocation();
@@ -27,6 +29,7 @@ const router = createHashRouter([
     children: [
       { index: true, element: <Overview /> },
       { path: "server/:id", element: <Detail /> },
+      { path: "capacity/:id", element: <Capacity /> },
     ],
   },
 ]);

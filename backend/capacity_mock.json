@@ -1,0 +1,1088 @@
+{
+  "schema": 1,
+  "is_mock": true,
+  "collected_at": 1796083080,
+  "probe_at": 1796082900,
+  "sizes_at": 1796080620,
+  "host": {
+    "cpus": 3,
+    "load": [
+      0.52,
+      0.48,
+      0.44
+    ],
+    "mem_total": 8268000000,
+    "mem_available": 6335000000,
+    "mem_free": 2147000000,
+    "disk_total": 240000000000,
+    "disk_used": 101000000000,
+    "disk_free": 139000000000,
+    "wan_iface": "eth0",
+    "ipv4": [
+      "203.0.113.10"
+    ],
+    "ipv6": [
+      "2001:db8:42::/64"
+    ],
+    "tailscale": [
+      "100.64.0.10"
+    ]
+  },
+  "plan": {
+    "quota_bytes": null,
+    "bandwidth_bps": null,
+    "quota_basis": "out"
+  },
+  "counters": {
+    "iface": "eth0",
+    "rx_bytes": 0,
+    "tx_bytes": 0
+  },
+  "sites": 21,
+  "projects": [
+    {
+      "name": "Mock-crm",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "crm.example.com",
+          "http": 200,
+          "ms": 84,
+          "cert_days": 61,
+          "error": null
+        }
+      ],
+      "running": 3,
+      "expected": 3,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.04,
+      "mem_bytes": 954204160,
+      "disk_bytes": 2400000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "crm_prod",
+          "bytes": 1200000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-crm-web",
+          "state": "running"
+        },
+        {
+          "type": "container",
+          "name": "Mock-crm-api",
+          "state": "running"
+        },
+        {
+          "type": "container",
+          "name": "Mock-crm-worker",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5861",
+        "127.0.0.1:5860"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-tracker",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "track.example.com",
+          "http": 200,
+          "ms": 120,
+          "cert_days": 77,
+          "error": null
+        }
+      ],
+      "running": 3,
+      "expected": 3,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.11,
+      "mem_bytes": 1520435200,
+      "disk_bytes": 6800000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "tracker",
+          "bytes": 640000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-tracker-api",
+          "state": "running"
+        },
+        {
+          "type": "container",
+          "name": "Mock-tracker-web",
+          "state": "running"
+        },
+        {
+          "type": "container",
+          "name": "Mock-tracker-sync",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5800",
+        "127.0.0.1:5804"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-portal",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "portal.example.com",
+          "http": 200,
+          "ms": 310,
+          "cert_days": 9,
+          "error": null
+        },
+        {
+          "name": "app.example.com",
+          "http": 200,
+          "ms": 310,
+          "cert_days": 9,
+          "error": null
+        }
+      ],
+      "running": 2,
+      "expected": 2,
+      "pm2_status": null,
+      "restarts": 3,
+      "unhealthy": 0,
+      "cpu": 0.06,
+      "mem_bytes": 817889280,
+      "disk_bytes": 1900000000,
+      "dbs": [
+        {
+          "engine": "mysql",
+          "name": "portal",
+          "bytes": 210000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-portal-web",
+          "state": "running"
+        },
+        {
+          "type": "container",
+          "name": "Mock-portal-api",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5812"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-shop",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "shop.example.com",
+          "http": 502,
+          "ms": 41,
+          "cert_days": 44,
+          "error": null
+        }
+      ],
+      "running": 2,
+      "expected": 2,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.01,
+      "mem_bytes": 450887680,
+      "disk_bytes": 900000000,
+      "dbs": [
+        {
+          "engine": "mysql",
+          "name": "shop",
+          "bytes": 88000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-shop-web",
+          "state": "running"
+        },
+        {
+          "type": "container",
+          "name": "Mock-shop-api",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5832"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-blog",
+      "kind": "pm2",
+      "domains": [
+        {
+          "name": "blog.example.com",
+          "http": 200,
+          "ms": 56,
+          "cert_days": 61,
+          "error": null
+        }
+      ],
+      "running": 1,
+      "expected": 1,
+      "pm2_status": "online",
+      "restarts": 1,
+      "unhealthy": 0,
+      "cpu": 0.02,
+      "mem_bytes": 272629760,
+      "disk_bytes": 400000000,
+      "dbs": [],
+      "workloads": [
+        {
+          "type": "pm2",
+          "name": "Mock-blog",
+          "state": "online"
+        }
+      ],
+      "ports": [
+        "0.0.0.0:5830"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-relay",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "relay.example.com",
+          "http": null,
+          "ms": null,
+          "cert_days": 58,
+          "error": "timeout"
+        }
+      ],
+      "running": 1,
+      "expected": 1,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.03,
+      "mem_bytes": 367001600,
+      "disk_bytes": 1100000000,
+      "dbs": [],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-relay",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5801"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-docs",
+      "kind": "static",
+      "domains": [
+        {
+          "name": "docs.example.com",
+          "http": 200,
+          "ms": 22,
+          "cert_days": 61,
+          "error": null
+        }
+      ],
+      "running": 0,
+      "expected": 0,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0,
+      "mem_bytes": 0,
+      "disk_bytes": 300000000,
+      "dbs": [],
+      "workloads": [],
+      "ports": [],
+      "note": "static"
+    },
+    {
+      "name": "Mock-retired",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "retired.example.com",
+          "http": 503,
+          "ms": 12,
+          "cert_days": 30,
+          "error": null
+        }
+      ],
+      "running": 0,
+      "expected": 2,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0,
+      "mem_bytes": 0,
+      "disk_bytes": 3200000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "retired",
+          "bytes": 1900000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-retired-web",
+          "state": "exited"
+        },
+        {
+          "type": "container",
+          "name": "Mock-retired-api",
+          "state": "exited"
+        }
+      ],
+      "ports": [],
+      "note": null
+    },
+    {
+      "name": "Mock-app-01",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app1.example.com",
+          "http": 200,
+          "ms": 53,
+          "cert_days": 35,
+          "error": null
+        }
+      ],
+      "running": 2,
+      "expected": 2,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.01,
+      "mem_bytes": 416284672,
+      "disk_bytes": 1000000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "app01",
+          "bytes": 50000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-1",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5871"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-02",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app2.example.com",
+          "http": 200,
+          "ms": 66,
+          "cert_days": 40,
+          "error": null
+        }
+      ],
+      "running": 3,
+      "expected": 3,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.02,
+      "mem_bytes": 517996544,
+      "disk_bytes": 1400000000,
+      "dbs": [],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-2",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5872"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-03",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app3.example.com",
+          "http": 200,
+          "ms": 79,
+          "cert_days": 45,
+          "error": null
+        }
+      ],
+      "running": 1,
+      "expected": 1,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.03,
+      "mem_bytes": 619708416,
+      "disk_bytes": 1800000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "app03",
+          "bytes": 150000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-3",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5873"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-04",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app4.example.com",
+          "http": 200,
+          "ms": 92,
+          "cert_days": 50,
+          "error": null
+        }
+      ],
+      "running": 2,
+      "expected": 2,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.04,
+      "mem_bytes": 721420288,
+      "disk_bytes": 2200000000,
+      "dbs": [],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-4",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5874"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-05",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app5.example.com",
+          "http": 200,
+          "ms": 105,
+          "cert_days": 55,
+          "error": null
+        }
+      ],
+      "running": 3,
+      "expected": 3,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.05,
+      "mem_bytes": 823132160,
+      "disk_bytes": 2600000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "app05",
+          "bytes": 250000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-5",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5875"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-06",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app6.example.com",
+          "http": 200,
+          "ms": 118,
+          "cert_days": 60,
+          "error": null
+        }
+      ],
+      "running": 1,
+      "expected": 1,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.06,
+      "mem_bytes": 924844032,
+      "disk_bytes": 3000000000,
+      "dbs": [],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-6",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5876"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-07",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app7.example.com",
+          "http": 200,
+          "ms": 131,
+          "cert_days": 65,
+          "error": null
+        }
+      ],
+      "running": 2,
+      "expected": 2,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.07,
+      "mem_bytes": 1026555904,
+      "disk_bytes": 3400000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "app07",
+          "bytes": 350000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-7",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5877"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-08",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app8.example.com",
+          "http": 200,
+          "ms": 144,
+          "cert_days": 70,
+          "error": null
+        }
+      ],
+      "running": 3,
+      "expected": 3,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.08,
+      "mem_bytes": 1128267776,
+      "disk_bytes": 3800000000,
+      "dbs": [],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-8",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5878"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-09",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app9.example.com",
+          "http": 200,
+          "ms": 157,
+          "cert_days": 75,
+          "error": null
+        }
+      ],
+      "running": 1,
+      "expected": 1,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.09,
+      "mem_bytes": 1229979648,
+      "disk_bytes": 4200000000,
+      "dbs": [
+        {
+          "engine": "pg",
+          "name": "app09",
+          "bytes": 450000000
+        }
+      ],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-9",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5879"
+      ],
+      "note": null
+    },
+    {
+      "name": "Mock-app-10",
+      "kind": "compose",
+      "domains": [
+        {
+          "name": "app10.example.com",
+          "http": 200,
+          "ms": 170,
+          "cert_days": 80,
+          "error": null
+        }
+      ],
+      "running": 2,
+      "expected": 2,
+      "pm2_status": null,
+      "restarts": 0,
+      "unhealthy": 0,
+      "cpu": 0.1,
+      "mem_bytes": 1331691520,
+      "disk_bytes": 4600000000,
+      "dbs": [],
+      "workloads": [
+        {
+          "type": "container",
+          "name": "Mock-app-10",
+          "state": "running"
+        }
+      ],
+      "ports": [
+        "127.0.0.1:5870"
+      ],
+      "note": null
+    }
+  ],
+  "orphans": {
+    "workloads": [
+      {
+        "name": "Mock-scratch-worker",
+        "type": "container",
+        "running": 1,
+        "expected": 1,
+        "state": "running",
+        "started_at": 1792540680,
+        "mem_bytes": 125829120
+      },
+      {
+        "name": "Mock-old-api",
+        "type": "pm2",
+        "running": 1,
+        "expected": 1,
+        "state": "online",
+        "started_at": null,
+        "mem_bytes": 92274688
+      },
+      {
+        "name": "Mock-tmp-builder",
+        "type": "container",
+        "running": 0,
+        "expected": 1,
+        "state": "exited",
+        "started_at": null,
+        "mem_bytes": null
+      }
+    ],
+    "domains": [
+      {
+        "name": "legacy.example.com",
+        "reason": "dead_upstream",
+        "target": ":5822",
+        "http": 502,
+        "ms": 12,
+        "cert_days": 30,
+        "error": null
+      },
+      {
+        "name": "old-shop.example.com",
+        "reason": "dead_upstream",
+        "target": ":9100",
+        "http": 502,
+        "ms": 9,
+        "cert_days": 45,
+        "error": null
+      }
+    ],
+    "nginx_bak": 7,
+    "dbs": []
+  },
+  "shared": [
+    {
+      "name": "Mock-pg",
+      "role": "pg",
+      "state": "running",
+      "cpu": 0.01,
+      "mem_bytes": 104857600
+    },
+    {
+      "name": "Mock-mysql",
+      "role": "mysql",
+      "state": "running",
+      "cpu": 0.02,
+      "mem_bytes": 398458880
+    },
+    {
+      "name": "Mock-redis",
+      "role": "redis",
+      "state": "running",
+      "cpu": 0.01,
+      "mem_bytes": 12582912
+    }
+  ],
+  "ports": [
+    {
+      "port": 22,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "open",
+      "v6": "open",
+      "owner": "sshd",
+      "owner_type": "process",
+      "project": null,
+      "tag": null
+    },
+    {
+      "port": 80,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "open",
+      "v6": "open",
+      "owner": "nginx",
+      "owner_type": "process",
+      "project": null,
+      "tag": null
+    },
+    {
+      "port": 443,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "open",
+      "v6": "open",
+      "owner": "nginx",
+      "owner_type": "process",
+      "project": null,
+      "tag": null
+    },
+    {
+      "port": 6380,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "open",
+      "v6": "blocked",
+      "owner": "Mock-cache-1",
+      "owner_type": "container",
+      "project": "Mock-portal",
+      "tag": null
+    },
+    {
+      "port": 5830,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "unknown",
+      "owner": "Mock-blog",
+      "owner_type": "pm2",
+      "project": "Mock-blog",
+      "tag": null
+    },
+    {
+      "port": 5841,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "unknown",
+      "owner": "Mock-worker-backend",
+      "owner_type": "container",
+      "project": "Mock-app-04",
+      "tag": null
+    },
+    {
+      "port": 5850,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "blocked",
+      "owner": "monitor-dashboard",
+      "owner_type": "process",
+      "project": null,
+      "tag": null
+    },
+    {
+      "port": 8888,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "unknown",
+      "owner": "panel",
+      "owner_type": "process",
+      "project": null,
+      "tag": null
+    },
+    {
+      "port": 3000,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "unknown",
+      "owner": "Mock-scratch-worker",
+      "owner_type": "container",
+      "project": null,
+      "tag": "orphan"
+    },
+    {
+      "port": 9000,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "unknown",
+      "owner": "Mock-app-07",
+      "owner_type": "container",
+      "project": "Mock-app-07",
+      "tag": null
+    },
+    {
+      "port": 8080,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "unknown",
+      "owner": "Mock-app-02",
+      "owner_type": "container",
+      "project": "Mock-app-02",
+      "tag": null
+    },
+    {
+      "port": 7001,
+      "proto": "tcp",
+      "scope": "any",
+      "v4": "blocked",
+      "v6": "unknown",
+      "owner": "Mock-old-api",
+      "owner_type": "pm2",
+      "project": null,
+      "tag": "orphan"
+    },
+    {
+      "port": 8008,
+      "proto": "tcp",
+      "scope": "ts",
+      "v4": "na",
+      "v6": "na",
+      "owner": "nezha-dashboard",
+      "owner_type": "container",
+      "project": null,
+      "tag": null
+    },
+    {
+      "port": 5880,
+      "proto": "tcp",
+      "scope": "ts",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-exec-svc",
+      "owner_type": "process",
+      "project": null,
+      "tag": null
+    },
+    {
+      "port": 5432,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-pg",
+      "owner_type": "container",
+      "project": null,
+      "tag": "shared"
+    },
+    {
+      "port": 3306,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-mysql",
+      "owner_type": "container",
+      "project": null,
+      "tag": "shared"
+    },
+    {
+      "port": 6379,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-redis",
+      "owner_type": "container",
+      "project": null,
+      "tag": "shared"
+    },
+    {
+      "port": 5800,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-tracker-api",
+      "owner_type": "container",
+      "project": "Mock-tracker",
+      "tag": null
+    },
+    {
+      "port": 5801,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-relay",
+      "owner_type": "container",
+      "project": "Mock-relay",
+      "tag": null
+    },
+    {
+      "port": 5804,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-tracker-web",
+      "owner_type": "container",
+      "project": "Mock-tracker",
+      "tag": null
+    },
+    {
+      "port": 5860,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-crm-api",
+      "owner_type": "container",
+      "project": "Mock-crm",
+      "tag": null
+    },
+    {
+      "port": 5861,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-crm-web",
+      "owner_type": "container",
+      "project": "Mock-crm",
+      "tag": null
+    },
+    {
+      "port": 5812,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-portal-api",
+      "owner_type": "container",
+      "project": "Mock-portal",
+      "tag": null
+    },
+    {
+      "port": 5832,
+      "proto": "tcp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "Mock-shop-api",
+      "owner_type": "container",
+      "project": "Mock-shop",
+      "tag": null
+    },
+    {
+      "port": 53,
+      "proto": "udp",
+      "scope": "lo",
+      "v4": "na",
+      "v6": "na",
+      "owner": "systemd-resolved",
+      "owner_type": "process",
+      "project": null,
+      "tag": null
+    }
+  ],
+  "disk_projects_bytes": 63000000000,
+  "reservations": null,
+  "errors": []
+}

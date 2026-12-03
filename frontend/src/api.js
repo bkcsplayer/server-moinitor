@@ -103,6 +103,14 @@ export async function fetchHistory(id, hours) {
   return res.json();
 }
 
+/** Capacity page document; null when the node has no capacity data (404). */
+export async function fetchCapacity(id) {
+  const res = await fetch(`/api/servers/${id}/capacity`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`capacity ${res.status}`);
+  return res.json();
+}
+
 export async function enqueueAction(serverId, action, target = null) {
   const res = await fetch(`/api/servers/${serverId}/actions`, {
     method: "POST",

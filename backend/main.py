@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from capacity import MAX_CAPACITY_BYTES, capacity_response, ingest_capacity
 from nezha import NezhaFeed, health_level
 from store import Store
 
@@ -162,11 +163,13 @@ def _overlay_ingest_liveness(item: dict[str, Any], extra: dict[str, Any] | None)
 
 def merged_servers() -> list[dict[str, Any]]:
     ingest_map = store.load_all_ingest()
+    keys = store.capacity_key_set()
     servers = []
     for server in feed.servers:
         item = dict(server)
         extra = ingest_map.get(server["key"])
         item["has_detail"] = bool(extra)
+        item["has_capacity"] = server["key"] in keys
         _overlay_storage(item, extra)
         _overlay_ingest_liveness(item, extra)
         servers.append(item)
@@ -189,6 +192,7 @@ def api_server_detail(server_id: int) -> dict[str, Any]:
             detail["pending_actions"] = store.pending_count(server["key"])
             _overlay_storage(detail, ingest)
             _overlay_ingest_liveness(detail, ingest)
+            detail["has_capacity"] = server["key"] in store.capacity_key_set()
             return detail
     raise HTTPException(404, "unknown server")
 
@@ -197,6 +201,15 @@ def api_server_detail(server_id: int) -> dict[str, Any]:
 def api_server_history(server_id: int, hours: float = 1.0) -> dict[str, Any]:
     hours = max(0.1, min(hours, 48.0))
     return {"points": store.history(server_id, hours)}
+
+
+@app.get("/api/servers/{server_id}/capacity")
+def api_server_capacity(server_id: int) -> dict[str, Any]:
+    server = _server_by_id(server_id)
+    body = capacity_response(store, server, time.time())
+    if body is None:
+        raise HTTPException(404, "no capacity data")
+    return body
 
 
 def _server_by_id(server_id: int) -> dict[str, Any]:
@@ -285,10 +298,18 @@ async def api_action_result(action_id: int, request: Request) -> dict[str, str]:
 @app.post("/api/ingest")
 async def api_ingest(request: Request) -> dict[str, str]:
     check_ingest_auth(request)
+    body = await request.body()
     try:
-        payload = json.loads(await request.body())
+        payload = json.loads(body)
     except json.JSONDecodeError as exc:
         raise HTTPException(400, "invalid json") from exc
+    if isinstance(payload, dict) and payload.get("kind") == "capacity":
+        if len(body) > MAX_CAPACITY_BYTES:
+            raise HTTPException(413, "capacity payload too large")
+        try:
+            return ingest_capacity(store, payload, time.time())
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     server_key = str(payload.get("server_key", "")).strip()
     if not server_key:
         raise HTTPException(400, "server_key required")

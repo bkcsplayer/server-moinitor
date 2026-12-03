@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UI 契约 v1 — 新设备设备图</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#050b16;color:#cfe3ff;font:14px/1.5 system-ui,sans-serif;padding:24px}
+.grid{display:flex;gap:24px;flex-wrap:wrap}figure{margin:0;width:320px}img{width:100%;border-radius:12px;display:block}
+figcaption{margin-top:8px;font-size:13px;opacity:.85}code{color:#7cc4ff}
+</style></head><body>
+<h1>UI 契约 v1（2026-10-07 Kuo 批准）</h1>
+<p>布局不变；仅 <code>deviceImage()</code> 为两台新节点返回下列设备图。产品本体为厂商官方真机图，背景为 AI 生成光圈平台（合成脚本 <code>compose-device-art.py</code>）。两张图 gitignore，不进公开仓库；图缺失时回落通用 <code>device-minipc.png</code>。</p>
+<div class="grid">
+<figure><img src="../../frontend/public/devices/device-ai-top-atom.jpg" alt="技嘉 AI TOP ATOM"><figcaption>key 含 <code>aitop</code> → <code>/devices/device-ai-top-atom.jpg</code></figcaption></figure>
+<figure><img src="../../frontend/public/devices/device-mac-studio.jpg" alt="Mac Studio M5 Max"><figcaption>key 含 <code>macstudio</code> → <code>/devices/device-mac-studio.jpg</code></figcaption></figure>
+<figure><img src="../../frontend/public/devices/device-m910q.jpg" alt="M910q 对照"><figcaption>对照：现有 M910q（风格基准）</figcaption></figure>
+</div></body></html>

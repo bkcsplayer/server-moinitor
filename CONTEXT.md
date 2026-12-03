@@ -1,0 +1,13 @@
+# CONTEXT — 术语表
+- **设备图 (device artwork)**: 大屏详情页顶部按节点 key 选出的 1024×1024 统一风格 AI 生成图（深海蓝背景 + 蓝色全息光圈），存于 `frontend/public/devices/`。
+- **采集器 (collector)**: 节点上每分钟一次、向 `/api/ingest` 推送磁盘/容器/服务/网络/运行时等只读数据的脚本；与哪吒探针（agent）是两套东西。
+- **用户级安装 (user-level install)**: 不用 sudo、以登录用户身份常驻（Linux 用 `systemctl --user` + linger，macOS 用 LaunchAgent）。
+- **能力声明 (capabilities)**: 采集器在推送里声明本节点支持哪些远程操作（重启/关机/系统更新/运行时更新），大屏据此显示或隐藏按钮。
+- **容量大屏 (capacity page)**: 单台云主力机的独立整页（`#/capacity/<id>`），回答"上了什么、在不在跑、健不健康、各吃多少、还剩多少、流量和端口用了多少"。
+- **项目 (project)**: 由"域名 → 反代端口 → 容器/进程"自动串起来的一组，来源是 nginx vhost、docker compose 项目标签、PM2 应用；不手工维护。
+- **孤儿 (orphan)**: 串不成项目的单项——没有域名的容器/进程、没有后端的域名；单独列出，作为所有者的清理线索。
+- **绑定范围 (bind scope)**: 一个监听端口绑在哪——本机 / Tailscale / 全部网卡；只说明"在哪监听"。
+- **公网可达 (public reachability)**: 防火墙（ufw + docker-port-lockdown）是否放行公网进入；与绑定范围是两件事，页面分开显示。
+- **端口块 (port block)**: 58XX 段里每 10 个端口一块（如 5850-5859），一个项目占一块。
+- **预留表 (reservation file)**: 所有者在生产机 env 目录一类 gitignore 位置维护的端口块预留清单，绝不入库；没有时页面注明"预留表未配置"。
+- **余量估算 (headroom estimate)**: 按现有项目中位占用推算"还能再放 N 个同量级项目"，公式写在页面上、标明是估算。

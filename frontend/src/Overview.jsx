@@ -36,7 +36,7 @@ function ServerCard({ server }) {
   // Only the disk figure can come from ingest; CPU/mem always come from Nezha.
   const diskStaleAge =
     server.storage_source === "ingest" ? staleAgeOf(server) : false;
-  return (
+  const card = (
     <Link
       to={`/server/${server.id}`}
       className={`card ${server.online ? "" : "offline"}`}
@@ -71,6 +71,14 @@ function ServerCard({ server }) {
         </div>
       )}
     </Link>
+  );
+  if (!server.has_capacity) return card;
+  // Sibling link, never nested inside the card's <a>.
+  return (
+    <div className="card-wrap">
+      {card}
+      <Link className="cap-entry" to={"/capacity/" + server.id}>容量大屏</Link>
+    </div>
   );
 }
 

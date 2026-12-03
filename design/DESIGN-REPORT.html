@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设计汇报 — 云主机容量大屏（单机容量页）</title>
+<style>
+:root{
+  --bg:#080b14; --bg2:#0b101d; --panel:rgba(255,255,255,.028);
+  --panel2:rgba(255,255,255,.05); --line:rgba(148,163,184,.14);
+  --line2:rgba(148,163,184,.24); --ink:#e6edf6; --muted:#8b98ad;
+  --dim2:#64748b;
+  --blue:#3b82f6; --cyan:#22d3ee; --green:#34d399; --amber:#fbbf24; --red:#f87171;
+  --blue-soft:rgba(59,130,246,.12); --cyan-soft:rgba(34,211,238,.10);
+  --green-soft:rgba(52,211,153,.10); --amber-soft:rgba(251,191,36,.10);
+  --red-soft:rgba(248,113,113,.10);
+  --radius:14px; --sidebar:248px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  background:
+    radial-gradient(900px 420px at 78% -80px, rgba(59,130,246,.14), transparent 60%),
+    radial-gradient(700px 380px at 12% 8%, rgba(34,211,238,.07), transparent 55%),
+    var(--bg);
+  color:var(--ink);
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.92em;color:#a5d6ff;background:rgba(255,255,255,.05);padding:1px 5px;border-radius:5px}
+/* ---------- top status bar ---------- */
+.topbar{
+  position:fixed;top:0;left:0;right:0;z-index:50;height:52px;
+  display:flex;align-items:center;gap:14px;padding:0 22px;
+  background:rgba(8,11,20,.72);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);font-size:13px;
+}
+.topbar .logo{font-weight:800;letter-spacing:.02em}
+.topbar .logo b{color:var(--cyan)}
+.topbar .crumb{color:var(--muted)}
+.topbar .spacer{flex:1}
+.status-dot{width:8px;height:8px;border-radius:99px;background:var(--amber);
+  box-shadow:0 0 8px var(--amber);display:inline-block;margin-right:6px}
+.topbar .env{color:var(--muted);font-size:12px}
+/* ---------- sidebar ---------- */
+nav.side{
+  position:fixed;top:52px;bottom:0;left:0;width:var(--sidebar);z-index:40;
+  border-right:1px solid var(--line);padding:26px 14px;overflow-y:auto;
+  background:rgba(8,11,20,.55);
+}
+nav.side .grp{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--dim2);font-weight:700;margin:18px 10px 8px}
+nav.side a{
+  display:block;padding:7px 12px;border-radius:8px;color:var(--muted);
+  text-decoration:none;font-size:13.5px;border-left:2px solid transparent;
+}
+nav.side a:hover{color:var(--ink);background:var(--panel2)}
+nav.side a.on{color:var(--cyan);background:var(--cyan-soft);border-left-color:var(--cyan)}
+/* ---------- layout ---------- */
+main{margin-left:var(--sidebar);padding:52px 0 0}
+.wrap{max-width:1020px;margin:0 auto;padding:0 40px 90px}
+section{padding-top:56px;scroll-margin-top:52px}
+h2{font-size:22px;font-weight:800;letter-spacing:-.01em;margin-bottom:6px}
+.sec-k{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--cyan);font-weight:700}
+.sec-d{color:var(--muted);font-size:14px;margin-bottom:20px}
+/* ---------- hero ---------- */
+.hero{padding:74px 0 10px}
+.hero .badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.badge{font-size:11.5px;font-weight:700;padding:4px 12px;border-radius:99px;border:1px solid var(--line2)}
+.b-blue{color:#93c5fd;background:var(--blue-soft);border-color:rgba(59,130,246,.4)}
+.b-green{color:var(--green);background:var(--green-soft);border-color:rgba(52,211,153,.4)}
+.b-amber{color:var(--amber);background:var(--amber-soft);border-color:rgba(251,191,36,.4)}
+.b-red{color:var(--red);background:var(--red-soft);border-color:rgba(248,113,113,.4)}
+.hero h1{font-size:42px;font-weight:900;letter-spacing:-.03em;line-height:1.15;
+  background:linear-gradient(92deg,#fff 30%,#7dd3fc 70%,#60a5fa);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--muted);font-size:16px;max-width:46em;margin:16px 0 20px}
+.legend{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:22px}
+.legend i{display:inline-block;width:22px;height:13px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1px solid var(--line2);background:var(--bg2)}
+.legend i.l-seam{border-style:dashed;border-color:var(--cyan)}
+.legend i.l-new{border-color:rgba(52,211,153,.7);background:rgba(52,211,153,.12)}
+.legend i.l-deep{border:2px solid var(--blue)}
+.legend i.l-risk{border-color:var(--red);background:var(--red-soft)}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;
+  padding:10px 20px;border-radius:10px;text-decoration:none;cursor:pointer;border:1px solid var(--line2);color:var(--ink);background:var(--panel2);font-family:inherit}
+.btn.primary{background:linear-gradient(90deg,var(--blue),#2563eb);border-color:transparent;color:#fff;
+  box-shadow:0 6px 24px rgba(59,130,246,.35)}
+.btn:hover{filter:brightness(1.12)}
+/* ---------- KPI ---------- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:30px}
+.kpi{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:16px 16px 13px}
+.kpi .n{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.kpi .n em{font-style:normal;font-size:14px;color:var(--muted);font-weight:600}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
+.kpi.hl .n{color:var(--cyan)}
+/* ---------- cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);
+  padding:18px 20px 15px;transition:border-color .15s}
+.card:hover{border-color:var(--line2)}
+.card h3{font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.card p{font-size:13.5px;color:var(--muted)}
+.card.q{border-color:rgba(248,113,113,.45);background:var(--red-soft)}
+.card.q.soft{border-color:rgba(251,191,36,.45);background:var(--amber-soft)}
+.card.q p{color:var(--ink)}
+.card.q p.def{color:var(--muted);margin-top:8px}
+.tag{font-size:10px;font-weight:800;letter-spacing:.06em;padding:2.5px 9px;border-radius:99px;flex:none}
+.t-new{background:var(--green-soft);color:var(--green);border:1px solid rgba(52,211,153,.4)}
+.t-up{background:var(--blue-soft);color:#93c5fd;border:1px solid rgba(59,130,246,.4)}
+.t-q{background:var(--red-soft);color:var(--red);border:1px solid rgba(248,113,113,.5)}
+.t-ok{background:var(--amber-soft);color:var(--amber);border:1px solid rgba(251,191,36,.5)}
+ul.wins{list-style:none;font-size:13px;color:var(--muted);margin-top:10px}
+ul.wins li{padding-left:20px;position:relative;margin-top:4px}
+ul.wins li::before{content:"›";position:absolute;left:4px;color:var(--cyan);font-weight:800}
+/* ---------- flow diagram ---------- */
+.flowwrap{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:26px 20px 20px;overflow-x:auto}
+.flowlabel{font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;font-weight:800;margin:0 0 14px 6px}
+.flowlabel.before{color:var(--dim2)} .flowlabel.after{color:var(--cyan)}
+.flow{display:flex;align-items:stretch;min-width:820px;padding-top:8px}
+.flow + .flow{margin-top:14px}
+.node{flex:1 1 0;min-width:98px;border:1px solid var(--line2);background:var(--bg2);
+  border-radius:12px;padding:13px 10px;text-align:center;position:relative}
+.node b{display:block;font-size:13.5px}
+.node small{display:block;color:var(--muted);font-size:11.5px;line-height:1.5;margin-top:5px}
+.node.new{border-color:rgba(52,211,153,.55);background:rgba(52,211,153,.06)}
+.node.new::after{content:"NEW";position:absolute;top:-9px;right:-4px;background:var(--green);color:#052e22;
+  font-size:9px;font-weight:900;padding:1.5px 7px;border-radius:99px}
+.node.deep{border:2px solid var(--blue);box-shadow:0 0 18px rgba(59,130,246,.25)}
+.node.seam{border-style:dashed;border-color:var(--cyan)}
+.node.risk{border-color:rgba(248,113,113,.6);background:var(--red-soft)}
+.node.dim{opacity:.45}
+.arrow{flex:none;align-self:center;color:var(--dim2);padding:0 5px;font-size:15px}
+.gatebar{flex:none;align-self:stretch;width:4px;border-radius:3px;background:var(--red);margin:4px 9px;position:relative;
+  box-shadow:0 0 10px rgba(248,113,113,.5)}
+.gatebar i{position:absolute;top:-21px;left:50%;transform:translateX(-50%);font-style:normal;
+  font-size:10px;font-weight:800;color:var(--red);white-space:nowrap}
+.before-row .node{opacity:.42}
+.divider{border:none;border-top:1px dashed var(--line2);margin:26px 0}
+/* ---------- callouts ---------- */
+.callout{border:1px solid;border-radius:12px;padding:14px 18px;font-size:13.5px;margin-top:12px;display:flex;gap:12px}
+.callout .ic{font-weight:900;flex:none}
+.c-info{border-color:rgba(59,130,246,.4);background:var(--blue-soft)} .c-info .ic{color:#93c5fd}
+.c-ok{border-color:rgba(52,211,153,.4);background:var(--green-soft)} .c-ok .ic{color:var(--green)}
+.c-warn{border-color:rgba(251,191,36,.4);background:var(--amber-soft)} .c-warn .ic{color:var(--amber)}
+.c-risk{border-color:rgba(248,113,113,.4);background:var(--red-soft)} .c-risk .ic{color:var(--red)}
+/* ---------- code ---------- */
+.code{position:relative;border:1px solid var(--line);background:#0a0e1a;border-radius:10px;
+  padding:13px 90px 13px 16px;font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;
+  color:#a5d6ff;margin-top:10px;overflow-x:auto;white-space:pre}
+.code .cp{position:absolute;top:8px;right:8px;font-size:11px;font-weight:700;color:var(--muted);
+  border:1px solid var(--line2);background:var(--panel2);border-radius:7px;padding:3px 10px;cursor:pointer;
+  font-family:inherit}
+.code .cp:hover{color:var(--cyan);border-color:var(--cyan)}
+/* ---------- table ---------- */
+table{width:100%;border-collapse:collapse;font-size:13.5px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);text-align:left;
+  padding:10px 14px;background:var(--panel2);border-bottom:1px solid var(--line)}
+td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{font-weight:700;white-space:nowrap}
+.pill{display:inline-block;font-size:11px;font-weight:800;padding:2px 10px;border-radius:99px;white-space:nowrap}
+.p-ok{background:var(--green-soft);color:var(--green)} .p-warn{background:var(--amber-soft);color:var(--amber)}
+.p-risk{background:var(--red-soft);color:var(--red)} .p-info{background:var(--blue-soft);color:#93c5fd}
+h3.sub{font-size:15px;margin:26px 0 10px;font-weight:700}
+/* ---------- roster ---------- */
+.roster{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.chip{border:1px solid var(--line2);background:var(--panel);border-radius:99px;padding:8px 18px;font-size:13.5px}
+.chip b{color:var(--cyan)} .chip em{font-style:normal;color:var(--muted);font-size:12px}
+/* ---------- checklist ---------- */
+.check{list-style:none;font-size:14px}
+.check li{padding:9px 0 9px 34px;position:relative;border-bottom:1px solid var(--line)}
+.check li:last-child{border-bottom:none}
+.check li::before{position:absolute;left:2px;font-weight:900}
+.check li.done::before{content:"✓";color:var(--green)}
+.check li.todo::before{content:"○";color:var(--amber)}
+.check li em{font-style:normal;color:var(--muted);font-size:12.5px}
+/* ---------- faq ---------- */
+details{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:10px}
+summary{cursor:pointer;padding:14px 18px;font-size:14px;font-weight:700;list-style:none;display:flex;gap:10px}
+summary::before{content:"▸";color:var(--cyan);transition:transform .15s}
+details[open] summary::before{transform:rotate(90deg)}
+details .body{padding:0 18px 16px 38px;font-size:13.5px;color:var(--muted)}
+/* ---------- footer / misc ---------- */
+footer{border-top:1px solid var(--line);margin-top:60px;padding:26px 0 10px;color:var(--dim2);font-size:12.5px;
+  display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+footer .st{color:var(--amber);font-weight:700}
+#top-btn{position:fixed;right:26px;bottom:26px;z-index:60;width:42px;height:42px;border-radius:12px;
+  border:1px solid var(--line2);background:rgba(8,11,20,.8);color:var(--cyan);font-size:18px;cursor:pointer;
+  display:none;backdrop-filter:blur(8px)}
+#top-btn:hover{border-color:var(--cyan)}
+/* ---------- responsive ---------- */
+@media (max-width:960px){
+  nav.side{display:none} main{margin-left:0} .wrap{padding:0 20px 70px}
+  .hero h1{font-size:30px}
+}
+/* ---------- print ---------- */
+@media print{
+  :root{--ink:#111;--muted:#444;--line:#ccc;--line2:#bbb}
+  body{background:#fff;color:#111}
+  .topbar,nav.side,#top-btn,.btns,.cp{display:none!important}
+  main{margin:0} section{padding-top:28px;break-inside:avoid}
+  .card,.kpi,.flowwrap,table,details{break-inside:avoid;background:#fff;border-color:#ccc}
+  .hero h1{-webkit-text-fill-color:#111;color:#111;background:none}
+  .node{background:#fff} .code{background:#f6f8fa;color:#111}
+  code{color:#111;background:#f0f0f0}
+  .card.q p{color:#111}
+  details{display:block} details .body{display:block}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="logo">server-moinitor <b>／</b> 设计汇报</span>
+  <span class="crumb">/build 20261130-223328</span>
+  <span class="spacer"></span>
+  <span class="env"><span class="status-dot"></span>闸 2 · 等你批准 · 尚未写任何代码</span>
+</div>
+
+<nav class="side" id="toc">
+  <div class="grp">Overview</div>
+  <a href="#hero" class="on">这次要做什么</a>
+  <a href="#flow">现状 vs 做完之后</a>
+  <div class="grp">Design</div>
+  <a href="#plan">方案</a>
+  <a href="#ui">UI 契约</a>
+  <a href="#tickets">分几步、谁来做</a>
+  <div class="grp">Decide</div>
+  <a href="#risk">代价与风险</a>
+  <a href="#ask">需要你拍板</a>
+  <a href="#approve">批准方式</a>
+</nav>
+
+<main>
+<div class="wrap">
+
+<!-- ================= HERO ================= -->
+<section class="hero" id="hero">
+  <div class="badges">
+    <span class="badge b-blue">DESIGN REPORT · 闸 2</span>
+    <span class="badge b-red">CRITICAL 级</span>
+    <span class="badge b-amber">仅设计 · 未实现 · 未验证</span>
+  </div>
+  <h1>云主机容量大屏<br>单机容量页</h1>
+  <p>给那台云主力机加一页<b>只读</b>的容量大屏，一眼回答六个问题：上了什么项目、在不在跑、健不健康、各吃多少还剩多少、流量和带宽用了多少、IP 和端口用了多少。
+     项目清单由机器上一个只读的采集器<b>自己发现</b>（域名 → 反代端口 → 容器 / 进程），不需要你手工维护；串不上的单独列成<b>孤儿</b>，就是给你的清理线索。</p>
+  <div class="legend">
+    <span><i></i>方框 = 模块</span>
+    <span><i class="l-seam"></i>虚线框 = 接缝 / 边界</span>
+    <span><i class="l-new"></i>绿色 NEW = 本次新增</span>
+    <span><i class="l-deep"></i>蓝色粗框 = 本次的重点</span>
+    <span><i class="l-risk"></i>红色 = 风险 / 要你拍板</span>
+  </div>
+  <div class="btns">
+    <a class="btn primary" href="#ask">直接看要我拍板的 7 件事 ↓</a>
+    <a class="btn" href="mockups/v2.html">打开冻结的界面稿 v2</a>
+    <button class="btn" onclick="window.print()">打印 / 导出 PDF</button>
+  </div>
+  <div class="kpis">
+    <div class="kpi hl"><div class="n">7<em> 个区块</em></div><div class="l">页面内容，1:1 照冻结稿 v2</div></div>
+    <div class="kpi"><div class="n">1<em> 个</em></div><div class="l">新增接口（只读 GET）；写接口 0 个</div></div>
+    <div class="kpi hl"><div class="n">0<em> 行</em></div><div class="l">对现有采集器的改动</div></div>
+    <div class="kpi"><div class="n">3<em> 张</em></div><div class="l">新数据表（只增，不动旧表）</div></div>
+    <div class="kpi"><div class="n">6<em> 张票</em></div><div class="l">地基先行，最多 2 路并行</div></div>
+    <div class="kpi"><div class="n">2<em> 次</em></div><div class="l">Fable 顾问评审（中途 + 完工）</div></div>
+    <div class="kpi"><div class="n">9<em> 项</em></div><div class="l">验收 B1–B9，全部照简报</div></div>
+  </div>
+</section>
+
+<!-- ================= FLOW ================= -->
+<section id="flow">
+  <div class="sec-k">Before / After</div>
+  <h2>现状 vs 做完之后</h2>
+  <div class="sec-d">现有那条每分钟的数据线原样保留；旁边新接一条只属于这台机器的"容量线"。</div>
+  <div class="flowwrap">
+    <div class="flowlabel before">现状 — 只有节点级的 CPU / 内存 / 磁盘，看不到项目、端口、防火墙、域名、月流量</div>
+    <div class="flow before-row">
+      <div class="node"><b>基础采集器</b><small>云主力机 · 每分钟一次</small></div>
+      <div class="arrow">→</div>
+      <div class="node seam"><b>数据入口</b><small>/api/ingest</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><b>大屏后端</b><small>只留最新一包</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><b>总览 / 详情页</b><small>全部节点</small></div>
+    </div>
+    <hr class="divider">
+    <div class="flowlabel after">做完之后 — 上面这条线一个字节不变（灰），下面是新增的容量线</div>
+    <div class="flow">
+      <div class="node dim"><b>基础采集器</b><small>不改</small></div>
+      <div class="arrow">→</div>
+      <div class="node dim seam"><b>数据入口</b><small>同一个</small></div>
+      <div class="arrow">→</div>
+      <div class="node dim"><b>大屏后端</b><small>旧逻辑不动</small></div>
+      <div class="arrow">→</div>
+      <div class="node dim"><b>总览 / 详情页</b><small>各多一个入口</small></div>
+    </div>
+    <div class="flow">
+      <div class="node new deep"><b>容量采集器</b><small>只读 · 独立定时<br>只装这一台</small></div>
+      <div class="arrow">→</div>
+      <div class="node seam"><b>同一个入口</b><small>带"容量"标记<br>不开新的写接口</small></div>
+      <div class="arrow">→</div>
+      <div class="node new"><b>容量表 + 月流量</b><small>后端按网卡计数器<br>累计自然月</small></div>
+      <div class="arrow">→</div>
+      <div class="node new"><b>只读接口</b><small>唯一新路由（GET）</small></div>
+      <div class="arrow">→</div>
+      <div class="node new deep"><b>容量大屏</b><small>#/capacity/&lt;id&gt;<br>七个区块</small></div>
+    </div>
+  </div>
+  <div class="callout c-ok"><span class="ic">✓</span>
+    <span>其它节点、另一个正在读大屏接口的程序：都只会多看到一个字段 <code>has_capacity</code>，别的不变。端口仍是 5850，只在 Tailscale 里可达。</span>
+  </div>
+</section>
+
+<!-- ================= PLAN ================= -->
+<section id="plan">
+  <div class="sec-k">Solution</div>
+  <h2>方案</h2>
+  <div class="sec-d">落点：YAGNI 第 6 级"新代码但最小"——仓库里没有可复用的"发现 / 串联 / 推断"代码；但能复用的全复用了（现有入口与鉴权、哪吒实时数据与 48 小时历史、系统自带命令）。</div>
+  <div class="grid">
+    <div class="card"><h3><span class="tag t-new">NEW</span>项目怎么自动串起来</h3>
+      <p>读 nginx 站点的域名和反代端口 → 找谁在听这个端口 → 归到容器（按 compose 项目）、PM2 应用或进程。连成一串的是<b>项目</b>；没有域名的容器、反代到没人监听端口的域名，是<b>孤儿</b>。</p>
+      <ul class="wins"><li>全部容器已停但域名还在：照样串成项目，显示"已停"</li><li>共享的 pg / mysql / redis 不算项目也不算孤儿</li></ul></div>
+    <div class="card"><h3><span class="tag t-new">NEW</span>采集分三层，重的少跑</h3>
+      <p><b>每分钟</b>：监听端口、容器状态与资源、防火墙规则。<b>每 5 分钟</b>：域名探测（状态码 / 耗时 / 证书天数）。<b>每小时</b>：各项目目录、数据卷、库的大小。页头三颗圆点分别显示这三层的新鲜度。</p>
+      <ul class="wins"><li>独立的定时单元，降低 CPU 和磁盘优先级</li><li>现有每分钟推送不会因此变慢</li></ul></div>
+    <div class="card"><h3><span class="tag t-new">NEW</span>"只读"靠结构保证</h3>
+      <p>采集器能执行的命令写死在一张白名单里（查端口、查容器、查规则、量目录大小、查库大小），测试会逐条核对；系统层面再把整个文件系统对它设成只读。不读环境变量、compose 文件、日志、库里的内容。</p>
+      <ul class="wins"><li>不改防火墙、不动 nginx、不停任何容器</li><li>页面发现的问题只显示，修不修你定</li></ul></div>
+    <div class="card"><h3><span class="tag t-up">复用</span>月流量不装包</h3>
+      <p>采集器每分钟报一次公网网卡的累计计数器，后端算差值、按天存、按自然月汇总；机器重启导致计数器归零会被识别。额度和带宽上限是你填的配置，没填就显示"未配置额度"，不显示 0%。</p>
+      <ul class="wins"><li>不装 vnstat、不接云厂商 API、不测速</li><li>首月从上线那天算起，页面注明"自 X 日起统计"</li></ul></div>
+  </div>
+
+  <h3 class="sub">"公网能不能进"是怎么判断的（绑在哪 ≠ 能不能进，分开看）</h3>
+  <div class="flowwrap">
+    <div class="flow">
+      <div class="node"><b>一个监听端口</b><small>绑定范围：本机 / Tailscale / 全部网卡</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><b>只绑本机或 Tailscale？</b><small>是 → 公网那两列显示"—"</small></div>
+      <div class="arrow">→</div>
+      <div class="node deep"><b>读本机防火墙规则</b><small>普通进程：看入站规则（ufw）<br>Docker 发布的端口：看端口封锁规则</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><b>放行 / 挡住</b><small>IPv4、IPv6 各下一个结论</small></div>
+      <div class="arrow">→</div>
+      <div class="node risk"><b>看不懂就说"未核实"</b><small>遇到不认识的规则写法<br>绝不硬猜</small></div>
+      <div class="gatebar"><i>上线实测</i></div>
+      <div class="node new"><b>外部真实连接核对</b><small>验收 B3：IPv4 + IPv6<br>不一致就判不合格</small></div>
+    </div>
+  </div>
+  <div class="callout c-warn"><span class="ic">!</span>
+    <span>这些结论是<b>按规则推断</b>的（页脚会写明）。最危险的错法是把"通"说成"挡住"，所以设计上宁可多报"未核实"；并且上线当天从机器外面逐个端口真连一遍来对账。</span>
+  </div>
+
+  <h3 class="sub">更便宜但被否决的做法</h3>
+  <table>
+    <tr><th>做法</th><th>为什么不用</th></tr>
+    <tr><td>直接改现有采集器</td><td>那个文件是全舰队 Linux 节点共用的，只为一台机器的功能去动它，回归面太大，还会让每分钟推送变慢。</td></tr>
+    <tr><td>重活塞进每分钟那次</td><td>每小时量一次目录可能要几分钟，那一分钟的推送会被拖住，节点可能被误判"断连"。</td></tr>
+    <tr><td>只看 ufw 的规则列表</td><td>看不见 ufw 之外的规则，会给出错误的"挡住"。</td></tr>
+    <tr><td>从本机连自己的公网 IP</td><td>走的是回环路径，防火墙基本全放行，结论必然偏"通"。</td></tr>
+    <tr><td>装 vnstat / 接云厂商 API</td><td>简报红线：不装系统包、不接云 API。</td></tr>
+    <tr><td>读容器环境变量找库名</td><td>能精确知道哪个项目用哪个库，但违反"只读元数据"红线（里面有密码）。见待拍板 Q1。</td></tr>
+    <tr><td>把原始规则文本传给后端再分析</td><td>更多敏感原文离开那台机器；现在只上报结论。</td></tr>
+  </table>
+</section>
+
+<!-- ================= UI ================= -->
+<section id="ui">
+  <div class="sec-k">UI Contract</div>
+  <h2>UI 契约</h2>
+  <div class="sec-d">冻结稿：<a href="mockups/v2.html" style="color:var(--cyan)">design/mockups/v2.html</a>。成品逐元素照它做；顶部那条虚线"稿件演示"不进成品。</div>
+  <div class="grid">
+    <div class="card"><h3>照做的部分</h3>
+      <p>一眼结论 6 格、资源余量（含"还能放几个"的公式）、流量与带宽、项目表（可排序 / 筛选 / 展开）+ 孤儿三卡、IP 地址、58XX <b>端口块</b>账本、监听端口表（黄 = 靠防火墙挡着，红 = 非常规端口公网可达）。稿件样式原样搬入，只加一层作用域防止和现有页面串味。</p></div>
+    <div class="card"><h3>契约没画、我补的最小部分</h3>
+      <p>加载中 / 没有数据 / 刷新失败 / 筛选为空 四种状态（纯文字，沿用现有样式）；可排序表头补上键盘操作（外观不变）；两个入口（见 Q4）。前端不写死任何数据——开发时用带 <code>Mock-</code> 前缀的种子数据走真实链路。</p></div>
+  </div>
+  <div class="callout c-risk"><span class="ic">!</span>
+    <span><b>可行性告警（详见下方"需要你拍板"）：</b>① "库"这一列的归属做不到百分百（Q1）；② 每项目 CPU 是瞬时值、会跳（Q3）；③ 公网 IPv6 可能出现较多"未核实"（Q5）。三项我都给了默认做法，不会擅自砍契约。</span>
+  </div>
+</section>
+
+<!-- ================= TICKETS ================= -->
+<section id="tickets">
+  <div class="sec-k">Plan</div>
+  <h2>分几步、谁来做</h2>
+  <div class="sec-d">稳妥第一：地基票单独先做；只有"文件完全不重叠 + 接口已经钉死"的才并行。</div>
+  <div class="flowwrap">
+    <div class="flow">
+      <div class="node deep"><b>T1 地基</b><small>后端接口 + 新表<br>Mock 种子 + 开发栈</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><b>T2 → T3 → T4</b><small>防火墙推断 → 发现与串联<br>→ 采集器外壳与定时单元</small></div>
+      <div class="arrow">∥</div>
+      <div class="node"><b>T5 页面</b><small>与 T2–T4 并行<br>（文件不重叠）</small></div>
+      <div class="gatebar"><i>顾问中途评审</i></div>
+      <div class="node"><b>T6 部署 + 验收</b><small>先后端、再页面、最后采集器<br>B1–B8 逐项核对</small></div>
+      <div class="gatebar"><i>完工核签</i></div>
+    </div>
+  </div>
+  <h3 class="sub">六张票</h3>
+  <table>
+    <tr><th>票</th><th>交付什么</th><th>并行</th></tr>
+    <tr><td>T1 地基</td><td>后端收容量数据、存表、累计月流量、提供只读接口；一份 <code>Mock-</code> 样例数据（三方共用的"活契约"）；本机一条命令跑通"种子 → 入库 → 接口"。</td><td><span class="pill p-info">单独先行</span></td></tr>
+    <tr><td>T2 防火墙推断</td><td>先到真机上<b>只读取样</b>核对命令输出格式，再写"公网可达"推断模块，用合成规则集测试。</td><td><span class="pill p-ok">可与 T5 并行</span></td></tr>
+    <tr><td>T3 发现与串联</td><td>解析 nginx / 容器 / PM2 / 端口，串成项目与孤儿，生成容量数据。</td><td><span class="pill p-ok">可与 T5 并行</span></td></tr>
+    <tr><td>T4 采集器外壳</td><td>命令白名单、三层缓存、域名探测、量目录、推送；定时单元与安装脚本。</td><td><span class="pill p-ok">可与 T5 并行</span></td></tr>
+    <tr><td>T5 页面</td><td>容量大屏 1:1、推导规则、总览与详情的两个入口。</td><td><span class="pill p-ok">可与 T2–T4 并行</span></td></tr>
+    <tr><td>T6 部署验收</td><td>文档、安全审查、生产部署（带备份、可回滚）、B1–B8 验收。</td><td><span class="pill p-warn">串行，最后</span></td></tr>
+  </table>
+  <div class="roster">
+    <div class="chip"><b>Fable 5</b> 架构设计 <em>· 本页</em></div>
+    <div class="chip"><b>Sonnet</b> 审核 + 出步骤单</div>
+    <div class="chip"><b>Opus</b> 实现 <em>· 最多 2 路并行</em></div>
+    <div class="chip"><b>DeepSeek</b> 测试 <em>· 备用 Haiku</em></div>
+    <div class="chip"><b>Fable 5</b> 顾问 <em>· 中途评审 + 完工核签</em></div>
+  </div>
+</section>
+
+<!-- ================= RISK ================= -->
+<section id="risk">
+  <div class="sec-k">Cost &amp; Risk</div>
+  <h2>代价与风险</h2>
+  <div class="sec-d">先说代价，再说风险和红线是怎么守住的。</div>
+  <div class="grid">
+    <div class="card"><h3>生产机上多了什么</h3>
+      <p>一个 root 身份的定时单元：每分钟跑几秒轻活；每 5 分钟对各域名各发一次本机请求；<b>每小时量一次各项目目录和数据卷</b>（空闲磁盘优先级，整层最多 10 分钟）。不装任何系统包。</p></div>
+    <div class="card"><h3>上线当天的动作</h3>
+      <p>后端重启一次（几秒，页面自动重连）；先备份后端文件、数据库和页面包；部署顺序"后端 → 页面 → 采集器"，回滚顺序相反。装采集器前先在真机干跑一遍，把结果给你过目。</p></div>
+    <div class="card"><h3>精度上的老实话</h3>
+      <p>月流量首月不完整；机器重启会丢最多一分钟的流量；每项目 CPU 是瞬时值；"还能放几个项目"是估算，公式写在页面上；库的归属靠名字匹配，匹配不上的单独列出。</p></div>
+  </div>
+  <h3 class="sub">风险表</h3>
+  <table>
+    <tr><th>事项</th><th>说明与对策</th><th>等级</th></tr>
+    <tr><td>可达结论判错</td><td>把"通"说成"挡住"最危险。对策：不认识的规则只会得到"未核实"；上线日从外部对 IPv4 / IPv6 逐端口实测对账；顾问中途评审专看这一块。</td><td><span class="pill p-risk">高</span></td></tr>
+    <tr><td>root 采集器在共享生产机</td><td>命令白名单 + 测试钉死；文件系统对它只读；所有命令带超时；查库大小只跑一条固定的只读查询。</td><td><span class="pill p-risk">高</span></td></tr>
+    <tr><td>生产后端覆盖</td><td>生产目录不是 git 仓库。覆盖前比对文件指纹，不一致就停；含真实节点名的那个文件不上传、不触碰。</td><td><span class="pill p-warn">注意</span></td></tr>
+    <tr><td>PM2 命令的副作用</td><td>PM2 的命令行在连不上守护进程时会自己起一个。对策：先确认守护进程活着才调用，并指定它的目录。</td><td><span class="pill p-warn">注意</span></td></tr>
+    <tr><td>整机负载（B6）</td><td>独立单元 + 降优先级 + 分层节奏；上线前后各看 10 分钟负载，超出阈值就停。</td><td><span class="pill p-warn">注意</span></td></tr>
+    <tr><td>公开仓库</td><td>代码、测试、夹具只用占位符；真机样本只放在不入库的目录；有自动扫描把关。</td><td><span class="pill p-info">既有纪律</span></td></tr>
+  </table>
+  <div class="callout c-ok"><span class="ic">✓</span>
+    <span><b>四条红线：</b>输入校验（后端校验容量数据的大小与结构，采集器把一切命令输出当不可信文本）· 数据不丢（只增表、带备份、配置已存在不覆盖、预留表坏行会提示而不是静默丢）· 安全（无新写接口、无新端口、不碰密钥）· 可访问性（键盘可操作、状态都有文字不只靠颜色）。</span>
+  </div>
+</section>
+
+<!-- ================= ASK ================= -->
+<section id="ask">
+  <div class="sec-k">Decisions</div>
+  <h2>需要你拍板</h2>
+  <div class="sec-d">红框 = 要你选或确认；黄框 = 批准设计即视为同意。每项都有我的默认做法，不回答就按默认。</div>
+  <div class="grid">
+    <div class="card q"><h3><span class="tag t-q">Q1 告警</span>"库"这一列归属做不到百分百</h3>
+      <p>不读容器的环境变量，就无法确切知道哪个项目连哪个库。</p>
+      <p class="def"><b>默认：</b>按名字里的词自动匹配，只在唯一匹配时归属；匹配不上的在"配置残留"卡里逐个列为"未自动归属的库"。<b>另一条路：</b>你维护一张"库 → 项目"对照表（约多 15 行代码）。</p></div>
+    <div class="card q"><h3><span class="tag t-q">Q2 确认</span>月流量额度的口径</h3>
+      <p>稿件写的是"进 + 出"。你的套餐额度是按进 + 出算，还是只算出站？另外额度和带宽上限的数值给了就填。</p>
+      <p class="def"><b>默认：</b>按进 + 出显示；数值没给就显示"未配置额度"。</p></div>
+    <div class="card q"><h3><span class="tag t-q">Q3 告警</span>每项目 CPU 是瞬时值</h3>
+      <p>取的是采样那一秒的数，会跳。想要一分钟平均需要多读一类系统文件（先真机确认，约 40 行）。</p>
+      <p class="def"><b>默认：</b>先用瞬时值——这台机器的瓶颈维度是内存。</p></div>
+    <div class="card q"><h3><span class="tag t-q">Q4 确认</span>两个入口不在冻结稿里</h3>
+      <p>稿件只画了容量页本身。我按现有药丸样式做最小入口：总览那张卡片下方一枚"容量大屏"，详情顶栏右侧一枚。</p>
+      <p class="def"><b>默认：</b>照此做。要进稿重新冻结请说。</p></div>
+    <div class="card q"><h3><span class="tag t-q">Q5 告警</span>公网 IPv6 可能较多"未核实"</h3>
+      <p>规则里有推断器不认识的写法时，宁可"未核实"。IPv6 的外部实测还需要一台有 v6 出口的机器。</p>
+      <p class="def"><b>默认：</b>找不到 v6 机器就如实报告"IPv6 未核实"，交给你定。</p></div>
+    <div class="card q soft"><h3><span class="tag t-ok">Q6 同意</span>生产机新增一个 root 定时单元</h3>
+      <p>每分钟一次、只读、降优先级、文件系统对它只读。不装包、不改现有采集器、不碰任何项目。</p></div>
+    <div class="card q soft"><h3><span class="tag t-ok">Q7 同意</span>每小时量一次目录和数据卷</h3>
+      <p>这是"每项目磁盘"和"项目占 / 系统占"的唯一来源。嫌重可以把间隔改成 6 小时（一个配置项）。</p></div>
+  </div>
+  <div class="callout c-info"><span class="ic">i</span>
+    <span><b>不反对就照做的默认值：</b>自然月按 UTC 切日；内存安全保留量 1 GiB（稿件值）；"同量级项目"的中位数只取在跑且有内存占用的项目；共享基础容器取机群清单里登记的那三个。</span>
+  </div>
+</section>
+
+<!-- ================= APPROVE ================= -->
+<section id="approve">
+  <div class="sec-k">Gate 2</div>
+  <h2>批准方式</h2>
+  <div class="sec-d">回复"批准"进入实现；要改哪里直接说。Q1–Q5 可以一并答，不答按默认。</div>
+  <div class="code">批准<button class="cp">复制</button></div>
+  <h3 class="sub">当前状态（三态如实）</h3>
+  <ul class="check">
+    <li class="done">已完成：读完 SPEC、简报、冻结稿 v2、现有代码与代码图谱；DESIGN.md 写完（契约、算法、六张票、测试接缝、部署与验收步骤）</li>
+    <li class="done">已完成：10 条架构决策全文记在 DESIGN.md 第 7 节</li>
+    <li class="todo">未完成：这 10 条决策写入决策库失败（工具返回写入错误） <em>— 需编排者补录</em></li>
+    <li class="todo">此项尚未在当前操作中验证：采集器依赖的几条命令的真实输出格式（容器信息模板、PM2 进程标题、防火墙规则形态） <em>— T2 第一步真机只读取样核对，不符即停</em></li>
+    <li class="todo">尚未执行：全部代码、测试、部署 <em>— 批准后开始</em></li>
+    <li class="todo">建议后续执行：上线后看库归属的真实命中率，再决定要不要对照表 <em>— 对应 Q1</em></li>
+  </ul>
+</section>
+
+<footer>
+  <span>Internal Infrastructure Documentation</span>
+  <span>server-moinitor · 容量大屏设计汇报</span>
+  <span>run 20261130-223328 · 2026-11-30</span>
+  <span>状态：<span class="st">等待闸 2 批准</span></span>
+</footer>
+
+</div>
+</main>
+
+<button id="top-btn" title="返回顶部" onclick="scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+<script>
+/* scrollspy */
+(function(){
+  var links=[].slice.call(document.querySelectorAll('#toc a'));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'))});
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(e.isIntersecting){
+        links.forEach(function(a){a.classList.remove('on')});
+        var i=secs.indexOf(e.target);
+        if(i>-1)links[i].classList.add('on');
+      }
+    });
+  },{rootMargin:'-30% 0px -60% 0px'});
+  secs.forEach(function(s){if(s)io.observe(s)});
+})();
+/* copy buttons */
+document.querySelectorAll('.code').forEach(function(box){
+  var btn=box.querySelector('.cp');if(!btn)return;
+  btn.addEventListener('click',function(){
+    var txt=box.cloneNode(true);txt.querySelector('.cp').remove();
+    navigator.clipboard.writeText(txt.textContent.trim()).then(function(){
+      btn.textContent='已复制 ✓';setTimeout(function(){btn.textContent='复制'},1600);
+    });
+  });
+});
+/* back to top */
+var tb=document.getElementById('top-btn');
+addEventListener('scroll',function(){tb.style.display=scrollY>600?'block':'none'});
+</script>
+</body>
+</html>

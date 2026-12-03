@@ -6,6 +6,7 @@ import json
 import sqlite3
 import threading
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 SCHEMA = """
@@ -35,7 +36,17 @@ CREATE TABLE IF NOT EXISTS actions (
 );
 CREATE INDEX IF NOT EXISTS idx_actions_pending
   ON actions(server_key, status, created_at);
+CREATE TABLE IF NOT EXISTS capacity (server_key TEXT PRIMARY KEY, ts INTEGER NOT NULL, payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS traffic_daily (server_key TEXT NOT NULL, day TEXT NOT NULL,      -- UTC 'YYYY-MM-DD'
+    rx INTEGER NOT NULL DEFAULT 0, tx INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (server_key, day));
+CREATE TABLE IF NOT EXISTS traffic_last (server_key TEXT PRIMARY KEY, iface TEXT NOT NULL,
+    rx INTEGER NOT NULL, tx INTEGER NOT NULL, ts INTEGER NOT NULL);
 """
+
+
+def utc_day(ts: float) -> str:
+    # ponytail: UTC day buckets; month edge may differ from the owner's local time by a few hours
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
 
 
 class Store:
@@ -183,3 +194,92 @@ class Store:
                 (server_key,),
             )
             return int(cursor.fetchone()[0])
+
+    def save_capacity(self, server_key: str, doc: dict[str, Any], now: int) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO capacity(server_key, ts, payload) VALUES (?,?,?)"
+                " ON CONFLICT(server_key) DO UPDATE SET ts=excluded.ts,"
+                " payload=excluded.payload",
+                (server_key, int(now), json.dumps(doc)),
+            )
+            self._conn.commit()
+
+    def load_capacity(self, server_key: str) -> tuple[int, dict[str, Any]] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT ts, payload FROM capacity WHERE server_key=?", (server_key,)
+            ).fetchone()
+        if not row:
+            return None
+        return int(row[0]), json.loads(row[1])
+
+    def capacity_key_set(self) -> set[str]:
+        with self._lock:
+            rows = self._conn.execute("SELECT server_key FROM capacity").fetchall()
+        return {row[0] for row in rows}
+
+    def add_traffic(self, server_key: str, iface: str, rx: int, tx: int, now: int) -> None:
+        """Accumulate WAN counter deltas into the UTC day bucket of `now`.
+
+        No previous sample or a changed iface -> baseline only (delta 0).
+        A counter smaller than last time means a reset: count it from zero.
+        """
+        day = utc_day(now)
+        with self._lock, self._conn:  # one transaction: commit, or rollback on error
+            last = self._conn.execute(
+                "SELECT iface, rx, tx FROM traffic_last WHERE server_key=?",
+                (server_key,),
+            ).fetchone()
+            if last is None or last[0] != iface:
+                d_rx = d_tx = 0
+            else:
+                d_rx = rx - last[1] if rx >= last[1] else rx
+                d_tx = tx - last[2] if tx >= last[2] else tx
+            self._conn.execute(
+                "INSERT INTO traffic_daily(server_key, day, rx, tx) VALUES (?,?,?,?)"
+                " ON CONFLICT(server_key, day) DO UPDATE SET"
+                " rx=traffic_daily.rx+excluded.rx, tx=traffic_daily.tx+excluded.tx",
+                (server_key, day, d_rx, d_tx),
+            )
+            self._conn.execute(
+                "INSERT INTO traffic_last(server_key, iface, rx, tx, ts) VALUES (?,?,?,?,?)"
+                " ON CONFLICT(server_key) DO UPDATE SET iface=excluded.iface,"
+                " rx=excluded.rx, tx=excluded.tx, ts=excluded.ts",
+                (server_key, iface, rx, tx, int(now)),
+            )
+
+    def traffic_summary(self, server_key: str, now: int) -> dict[str, Any] | None:
+        day = utc_day(now)
+        month = day[:7]
+        with self._lock:
+            since, month_rx, month_tx = self._conn.execute(
+                "SELECT MIN(day), SUM(rx), SUM(tx) FROM traffic_daily"
+                " WHERE server_key=? AND substr(day, 1, 7)=?",
+                (server_key, month),
+            ).fetchone()
+            today = self._conn.execute(
+                "SELECT rx, tx FROM traffic_daily WHERE server_key=? AND day=?",
+                (server_key, day),
+            ).fetchone()
+        if since is None:
+            return None
+        return {
+            "month": month,
+            "day": day,
+            "since": since,
+            "month_rx": int(month_rx),
+            "month_tx": int(month_tx),
+            "today_rx": int(today[0]) if today else 0,
+            "today_tx": int(today[1]) if today else 0,
+        }
+
+    def peaks(self, server_id: int, hours: float = 24.0) -> dict[str, Any]:
+        cutoff = int(time.time() - hours * 3600)
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT MAX(cpu), MAX(net_in), MAX(net_out) FROM metrics"
+                " WHERE server_id=? AND ts>=?",
+                (server_id, cutoff),
+            ).fetchone()
+        return {"cpu": row[0], "net_in": row[1], "net_out": row[2]}

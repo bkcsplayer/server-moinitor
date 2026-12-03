@@ -102,6 +102,34 @@ flowchart LR
 
 ---
 
+## Capacity page
+
+A single-node capacity view for a cloud host that runs many projects: open `#/capacity/<id>` (linked from the node card and detail view when the node reports capacity data).
+
+It shows what the host has (CPU, memory, disk, monthly traffic vs. an optional quota), what each project uses (compose / PM2 / static / external, containers, domains with HTTP status / latency / certificate days, databases, disk), orphans (workloads and domains no project claims, nginx backups, unused databases), shared infrastructure, and a port table with listening scope and inferred public IPv4 / IPv6 reachability (`open` / `blocked` / `unknown` / `na`) read from the host firewall rules.
+
+- **Collector**: `agent/collect-capacity.py` (+ `capacity_discovery.py`, `capacity_firewall.py`; stdlib, Python 3.8+). Root systemd one-shot `deploy/monitor-capacity.service` driven by `monitor-capacity.timer` (every minute); fast layer every run, HTTP probes every 5 min, `du` / database sizes every `MONITOR_CAPACITY_SIZES_INTERVAL`. It pushes `{"kind": "capacity", ...}` to the existing `POST /api/ingest` with the base collector's token. `--print` prints the document without pushing; `--force` runs all layers now.
+- **API**: `GET /api/servers/{id}/capacity` returns the latest document plus month / day traffic totals (UTC month, accumulated server-side from interface counters), 24 h CPU / network peaks and the document age; `404` when the node has never reported capacity. `/api/servers` rows gain `has_capacity`.
+- **Install** (requires the base collector's `/etc/monitor-collect/env`): copy the three `.py` files, both units, `deploy/install-capacity-collector.sh` and `deploy/capacity.env.example` into one directory and run `sudo bash install-capacity-collector.sh`. It creates `/etc/monitor-collect/capacity.env` (mode 600) from the example only if absent, dry-runs the collector under the unit's sandbox, then enables the timer.
+
+`/etc/monitor-collect/capacity.env` (empty value = default / not configured):
+
+| Variable | Meaning |
+| --- | --- |
+| `MONITOR_CAPACITY_NGINX_VHOSTS` | Comma-separated vhost globs (default `/etc/nginx/sites-enabled/*,/etc/nginx/conf.d/*.conf`) |
+| `MONITOR_CAPACITY_SHARED` | Shared infrastructure container names (databases / caches used by several projects) |
+| `MONITOR_CAPACITY_PG_USER` | Database user for the shared Postgres size query (default `postgres`) |
+| `MONITOR_CAPACITY_QUOTA_GB` | Monthly traffic quota in decimal GB; empty = "quota not configured" |
+| `MONITOR_CAPACITY_BANDWIDTH_MBPS` | Line bandwidth in Mbps |
+| `MONITOR_CAPACITY_QUOTA_BASIS` | What the quota counts: `out` (outbound only, default) or `both` (inbound + outbound) |
+| `MONITOR_CAPACITY_RESERVATIONS` | Port-block reservation file, lines `5820-5822 name` (default `/etc/monitor-collect/port-reservations`) |
+| `MONITOR_CAPACITY_EXTRA_PROBES` | Extra hostnames to probe, shown as "extra" orphan domains |
+| `MONITOR_CAPACITY_SIZES_INTERVAL` | Seconds between directory / database size scans (default `3600`) |
+
+Local development without a real host: `python backend/dev_stack.py --serve` starts a fake Nezha + the real backend on `127.0.0.1`, seeds a `Mock-`-marked capacity document through the real ingest path, and prints the capacity page URL.
+
+---
+
 ## Remote actions
 
 ```mermaid
@@ -174,7 +202,7 @@ journey
 server-moinitor/
 ├── backend/                 # FastAPI + Nezha bridge + SQLite + action queue
 ├── frontend/                # React + Vite + ECharts cockpit
-├── agent/                   # Linux/NAS + Windows collectors (+ action runners)
+├── agent/                   # Linux/NAS + macOS (read-only) + Windows collectors (+ action runners)
 ├── deploy/                  # systemd units + install helpers
 ├── docs/images/             # Banner, architecture, UI preview
 └── SECURITY.md              # Network + remote-action guidance
@@ -245,19 +273,38 @@ Windows (recommended — no console flash):
 
 This registers a hidden scheduled task via `wscript` + `agent/run-hidden.vbs`.
 
-Agents both **push ingest** and **claim/execute** pending actions on each run.
+macOS (user-level LaunchAgent — read-only: no sudo, never claims actions):
+
+```bash
+MONITOR_TOKEN=... SERVER_KEY=edge-mac-01 \
+  MONITOR_URL=http://YOUR_DASHBOARD_TAILSCALE_IP:5850/api/ingest \
+  SERVICES=com.example.agent,sh.brew.colima \
+  bash deploy/install-collector-macos.sh
+```
+
+Run it as the login user. It keeps the token only in `~/monitor-collect/env` (mode 600), verifies one real push, then registers the `com.monitor-dashboard.collect` LaunchAgent (every 60 s). The collector always declares every capability `false`.
+
+Linux/NAS and Windows agents both **push ingest** and **claim/execute** pending actions on each run. The macOS collector is push-only and never claims actions; a Linux collector without root or passwordless sudo declares every capability false, so the UI greys those buttons out.
 
 > **Never commit** real tokens, SSH passwords, or inventory files.  
 > Use `deploy/fleet-deploy.example.sh` as a template only.
 
 ### 4. Self-checks
 
-No test framework — three dependency-free checks, each guarding a branch that
-has already failed silently in production:
+No test framework — dependency-free checks, each guarding a branch that fails silently when it breaks:
 
 ```bash
 python backend/test_overlay_storage.py              # ingest staleness branch
+python backend/test_capacity.py                     # capacity validation, traffic accumulation, peaks
+python backend/dev_stack.py --check                 # fake Nezha -> real backend -> capacity ingest/GET chain
+python agent/test_capacity_firewall.py              # public reachability inference from iptables-save
+python agent/test_capacity_discovery.py             # capacity discovery parsers + project chaining
+python agent/test_collect_capacity.py               # capacity collector command whitelist + guards
+node --test frontend/src/capacityModel.test.mjs     # capacity page model (traffic, quota, sorting)
 node --test frontend/src/staleness.test.mjs         # the three staleness states
+node --test frontend/src/deviceImage.test.mjs       # device-image selector + load-error fallback
+python agent/test_collect_macos.py                  # macOS parsers + read-only guard (Python 3.9+)
+python agent/test_collect_linux.py                  # capability declaration truth table
 ./deploy/test-collect-loop-env.sh                   # Synology loop exports env
 ```
 
@@ -272,6 +319,7 @@ node --test frontend/src/staleness.test.mjs         # the three staleness states
 | Secrets | Store in `/etc/monitor-dashboard/env` with mode `0600` |
 | Actions | Whitelist only; UI confirm required; audit rows in SQLite `actions` |
 | Public IP | Do **not** publish `0.0.0.0/0` for this port |
+| Capacity collector | Read-only by construction: one child-process entry point bound to a fixed command whitelist, validated arguments, no shell; hardened unit (`ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp`, `NoNewPrivileges`); never uploads env files, compose files or logs |
 
 If you open the dashboard on your Tailscale IP and the public IP times out, you are configured correctly.
 
@@ -285,7 +333,7 @@ If you open the dashboard on your Tailscale IP and the public IP times out, you 
 | `docs/images/architecture.png` | System illustration |
 | `docs/images/cockpit-preview.png` | Product UI mood |
 
-Device illustrations live under `frontend/public/devices/` (NAS, mini-PC, cloud, Pi, Windows, Jetson).
+Device illustrations live under `frontend/public/devices/` (NAS, mini-PC, cloud, Pi, Windows, Jetson). Vendor product photos (AI TOP ATOM, Mac Studio) are gitignored and never committed; a fresh clone falls back to the generic mini-PC image.
 
 ---
 
