@@ -6,8 +6,10 @@ Works on Ubuntu/Debian and Synology DSM (no lsblk required).
 
 from __future__ import annotations
 
+import importlib.metadata
 import json
 import os
+import platform
 import re
 import shutil
 import socket
@@ -341,6 +343,23 @@ def collect_system() -> dict:
     }
 
 
+def parse_gpu(text: str) -> dict | None:
+    """First GPU of an nvidia-smi CSV answer, in the shape the Windows collector sends."""
+    parts = [part.strip() for part in (text.splitlines() or [""])[0].split(",")]
+    # Some drivers report the temperature with decimals (24.48).
+    if len(parts) != 5 or not parts[0] or not all(re.fullmatch(r"[0-9]+(\.[0-9]+)?", part) for part in parts[1:]):
+        return None  # no GPU, or unified memory that reports [N/A]
+    temp, util, used, total = (round(float(part)) for part in parts[1:])
+    return {"name": parts[0], "temp": temp, "util_pct": util,
+            "mem_used": f"{used} MiB", "mem_total": f"{total} MiB"}
+
+
+def collect_gpu() -> dict | None:
+    return parse_gpu(run(
+        ["nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total",
+         "--format=csv,noheader,nounits"], timeout=5))
+
+
 def _first_version(text: str) -> str | None:
     match = re.search(r"(\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?)", text)
     return match.group(1) if match else None
@@ -374,8 +393,6 @@ def _probe_cmd(name: str, command: list[str], manager: str) -> dict | None:
 def collect_runtimes() -> list[dict]:
     """Detect installed developer toolchains / runtimes."""
     probes = [
-        ("python", ["python3", "--version"], "apt"),
-        ("pip", ["pip3", "--version"], "pip"),
         ("node", ["node", "--version"], "nodesource"),
         ("npm", ["npm", "--version"], "npm"),
         ("pnpm", ["pnpm", "--version"], "npm"),
@@ -401,8 +418,16 @@ def collect_runtimes() -> list[dict]:
         ("terraform", ["terraform", "version"], "apt"),
         ("ansible", ["ansible", "--version"], "apt"),
     ]
-    found: list[dict] = []
-    seen: set[str] = set()
+    # Read in-process: a short-lived second python looks like user work to the idle-sleep guard.
+    found: list[dict] = [{"id": "python", "name": "python", "version": platform.python_version(),
+                          "manager": "apt", "path": sys.executable}]
+    if shutil.which("pip3"):
+        try:
+            found.append({"id": "pip", "name": "pip", "version": importlib.metadata.version("pip"),
+                          "manager": "pip", "path": shutil.which("pip3")})
+        except importlib.metadata.PackageNotFoundError:
+            pass
+    seen: set[str] = {item["id"] for item in found}
     for name, command, manager in probes:
         item = _probe_cmd(name, command, manager)
         if item and name not in seen:
@@ -643,6 +668,8 @@ def main() -> int:
     pools = collect_pools()
     disks = collect_disks()
     runtimes = collect_runtimes()
+    # MONITOR_ACTIONS=off: report only. No reboot or update can interrupt work on this node.
+    actions_on = os.environ.get("MONITOR_ACTIONS", "").strip().lower() != "off"
     payload = {
         "server_key": server_key,
         "disks": disks,
@@ -653,13 +680,14 @@ def main() -> int:
         "logs": collect_logs(),
         "system": collect_system(),
         "runtimes": runtimes,
+        "gpu": collect_gpu(),
         "storage_summary": {
             "pool_count": len(pools),
             "disk_count": len(disks),
             "total_bytes": sum(p["total_bytes"] for p in pools),
             "used_bytes": sum(p["used_bytes"] for p in pools),
         },
-        "capabilities": capabilities_for(can_sudo(), bool(shutil.which("apt-get"))),
+        "capabilities": capabilities_for(actions_on and can_sudo(), bool(shutil.which("apt-get"))),
     }
     try:
         body = http_json(url, token, payload)
@@ -670,7 +698,8 @@ def main() -> int:
         print(f"ingest rejected: {body}", file=sys.stderr)
         return 1
 
-    process_actions(api_base(url), token, server_key)
+    if actions_on:
+        process_actions(api_base(url), token, server_key)
     return 0
 
 

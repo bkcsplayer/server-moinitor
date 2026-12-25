@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install the monitor collector on a Linux node (systemd).
-# Usage: sudo MONITOR_TOKEN=xxx SERVER_KEY=yyy [SERVICES=a,b] ./install-collector.sh
+# Usage: sudo MONITOR_TOKEN=xxx SERVER_KEY=yyy [SERVICES=a,b] [MONITOR_ACTIONS=off] ./install-collector.sh
 set -euo pipefail
 
 MONITOR_URL="${MONITOR_URL:-http://127.0.0.1:5850/api/ingest}"
@@ -19,6 +19,7 @@ MONITOR_URL=${MONITOR_URL}
 MONITOR_TOKEN=${MONITOR_TOKEN}
 MONITOR_SERVER_KEY=${SERVER_KEY}
 MONITOR_SERVICES=${SERVICES}
+MONITOR_ACTIONS=${MONITOR_ACTIONS:-on}
 EOF
 chmod 600 /etc/monitor-collect/env
 
